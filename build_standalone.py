@@ -499,6 +499,22 @@ STANDALONE_ADAPTER_JS = r"""
 
     // Auto-merge new words from embedded seed without losing progress
     mergePackIntoStore(store, seed, "Cập nhật từ phiên bản app mới");
+    // Upgrade legacy abbreviated/blank POS labels (e.g. "mở rộng", "dt / đt")
+    if (typeof classifyEntryJS === "function") {
+      let fixedPos = 0;
+      const existingPh = new Set(store.phrases.map((p) => p.hanzi));
+      store.words.forEach((w) => {
+        if (!w.pos || w.pos === "mở rộng" || w.pos === "dt / đt" || w.pos === "giới/đt") {
+          const np = classifyEntryJS(w.hanzi, w.meaning, w.pos, w.pinyin);
+          if (np !== w.pos) { w.pos = np; fixedPos++; }
+          if (isPhrasePosJS(np) && !existingPh.has(w.hanzi)) {
+            store.phrases.push({ id: store.phrases.length + 1, category: phraseCatJS(np), hanzi: w.hanzi, pinyin: w.pinyin || "", meaning: w.meaning });
+            existingPh.add(w.hanzi);
+          }
+        }
+      });
+      if (fixedPos > 0) saveStore(store);
+    }
     return store;
   }
 
@@ -681,12 +697,111 @@ STANDALONE_ADAPTER_JS = r"""
     return words;
   }
 
+  // ── Smart Client-Side Chinese POS & Phrase Auto-Classifier ──
+  const POS_ALIAS = {
+    "danh từ": "danh từ", "dt": "danh từ", "n": "danh từ", "n.": "danh từ", "noun": "danh từ",
+    "động từ": "động từ", "đt": "động từ", "v": "động từ", "v.": "động từ", "verb": "động từ",
+    "dt / đt": "động từ", "đt / dt": "động từ", "n/v": "động từ", "v/n": "động từ",
+    "động-tân": "động-tân", "đt-tân": "động-tân", "ly hợp": "động-tân",
+    "tính từ": "tính từ", "tt": "tính từ", "adj": "tính từ", "adj.": "tính từ",
+    "đại từ": "đại từ", "pron": "đại từ", "pron.": "đại từ",
+    "phó từ": "phó từ", "adv": "phó từ", "adv.": "phó từ",
+    "trợ từ": "trợ từ", "part": "trợ từ", "part.": "trợ từ",
+    "trợ đt": "trợ đt", "trợ động từ": "trợ đt", "modal": "trợ đt",
+    "lượng từ": "lượng từ", "lt": "lượng từ", "mw": "lượng từ", "clf": "lượng từ",
+    "giới từ": "giới từ", "giới/đt": "giới từ", "prep": "giới từ",
+    "liên từ": "liên từ", "conj": "liên từ",
+    "số từ": "số từ", "num": "số từ",
+    "phương vị": "phương vị", "phương vị từ": "phương vị",
+    "thán từ": "thán từ", "int": "thán từ",
+    "hậu tố": "hậu tố", "tên riêng": "tên riêng",
+    "cụm danh từ": "cụm danh từ", "cụm động từ": "cụm động từ", "cụm tính từ": "cụm tính từ", "cụm từ": "cụm từ",
+  };
+  const CLF_SET = new Set(["个","只","口","位","本","件","条","杯","碗","张","台","辆","次","遍","岁","块","元","分","分钟","刻","点","斤","公斤","种","些","双","对","套","瓶","盘","盒","包","间","家","把","支","棵","朵","封","篇","首","部","门","层","排","群","批","句","段","页","课","节","场","趟","回","顿","名"]);
+  const PART_SET = new Set(["的","地","得","了","着","过","吗","呢","吧","啊","呀","嘛","啦","哇","咯","呗"]);
+  const PRON_SET = new Set(["我","你","您","他","她","它","我们","你们","他们","她们","它们","咱们","大家","自己","这","那","这个","那个","这些","那些","这儿","那儿","这边","那边","谁","什么","哪","哪个","哪儿","哪里","多少","几","怎么","怎么样","为什么"]);
+  const ADV_SET = new Set(["不","没","没有","很","太","真","非常","特别","挺","最","更","比较","有点","也","都","还","再","又","就","才","已经","正在","刚","刚刚","马上","常","常常","经常","总是","一直","一定","可能","大概","也许","只","一起","别","不要","不用"]);
+  const PREP_SET = new Set(["在","从","到","给","跟","对","向","往","离","把","被","比","为","为了","关于","除了"]);
+  const CONJ_SET = new Set(["和","或者","还是","但是","可是","不过","因为","所以","虽然","如果","而且","然后","因此"]);
+  const NUM_SET = new Set(["零","一","二","两","三","四","五","六","七","八","九","十","百","千","万","亿","半"]);
+  const LOC_SET = new Set(["上","下","前","后","左","右","里","外","中","内","东","南","西","北","上面","下面","前面","后面","里面","外面","旁边","对面","中间","附近"]);
+  const MODAL_SET = new Set(["会","能","能够","可以","想","要","想要","应该","必须","愿意","敢","需要","打算","准备"]);
+  const VO_SET = new Set(["做饭","吃饭","喝茶","喝水","上班","下班","上课","下课","看书","看电影","看电视","睡觉","起床","开会","见面","回家","买东西","聊天","散步","跑步","游泳","唱歌","跳舞","画画","洗澡","工作","吃辣","问问题"]);
+  const VERB_SET = new Set(["是","有","去","来","回","走","跑","坐","站","吃","喝","买","卖","看","听","说","读","写","学","学习","教","问","回答","叫","做","玩","开","关","拿","带","放","找","等","给","送","借","换","穿","洗","睡","爱","喜欢","懂","知道","认识","觉得","希望","休息","迟到","看见","听见","准备"]);
+  const ADJ_SET = new Set(["好","坏","大","小","多","少","长","短","高","矮","胖","瘦","快","慢","早","晚","新","旧","冷","热","贵","便宜","难","容易","远","近","忙","累","饿","渴","开心","高兴","漂亮","好看","好吃","好喝","可爱","聪明","重要","干净","安静","甜","辣","错","对","真","客气"]);
+  const GREETING_SET = new Set(["你好","您好","大家好","你们好","早上好","晚上好","下午好","不客气","不用谢","对不起","没关系","再见","明天见","谢谢"]);
+  const NOUN_SF = ["老师","学生","医生","病人","朋友","警察","职员","店","馆","院","校","局","车","机","书","茶","饭","菜","面","水","酒","奶","包","子","语","文","国","人","日","天","月","年","号","午","间","房","脑","话","影","花","狗","猫","鸟","衣","服"];
+
+  function classifyPhraseJS(hz, mgL) {
+    if (GREETING_SET.has(hz)) return "cụm từ";
+    if (/^(很|太|真|非常|挺|特别)/.test(hz) && hz.length <= 5) return "cụm tính từ";
+    if (/^([零一二两三四五六七八九十百千万几多少这那]|很多|一些)[个只口位本件条杯碗张台辆次遍岁块元种双对套瓶间家]/.test(hz)) return "cụm danh từ";
+    if (hz.includes("的") && !hz.endsWith("的") && hz.length >= 3) return "cụm danh từ";
+    if (/(上|下|前|后|里|外|旁边|对面)$/.test(hz) && !/^[在去来]/.test(hz)) return "cụm danh từ";
+    if (/^[请去来想要会能坐打做吃喝买卖看听说读写学问帮给带找穿洗玩开关上下]/.test(hz)) return "cụm động từ";
+    if (/^(đi |ăn |uống |mua |bán |xem |nghe |nói |đọc |viết |học |làm |nấu |mời |hỏi |chơi |ngủ |gặp )/.test(mgL)) return "cụm động từ";
+    return "cụm từ";
+  }
+
+  function classifyEntryJS(hanzi, meaning, pos, pinyin) {
+    const primary = String(hanzi || "").replace(/[（(][^）)]*[）)]/g, "").split("/")[0].trim();
+    const mgL = String(meaning || "").trim().toLowerCase();
+    const pyS = String(pinyin || "").trim();
+    const pNorm = POS_ALIAS[String(pos || "").trim().toLowerCase()] || "";
+    if (pNorm) return pNorm === "cụm từ" && !GREETING_SET.has(primary) ? classifyPhraseJS(primary, mgL) : pNorm;
+    if (pyS && /^[A-Z]/.test(pyS) && primary.length <= 4 && !/^(我|你|他|她|它|这|那)/.test(primary) && !/(thầy |cô |anh |chị )/.test(mgL)) return "tên riêng";
+    if (GREETING_SET.has(primary)) return "cụm từ";
+    if (PRON_SET.has(primary)) return "đại từ";
+    if (PART_SET.has(primary)) return "trợ từ";
+    if (MODAL_SET.has(primary)) return "trợ đt";
+    if (CLF_SET.has(primary)) return "lượng từ";
+    if (ADV_SET.has(primary)) return "phó từ";
+    if (CONJ_SET.has(primary)) return "liên từ";
+    if (PREP_SET.has(primary)) return "giới từ";
+    if (NUM_SET.has(primary)) return "số từ";
+    if (LOC_SET.has(primary)) return "phương vị";
+    if (VO_SET.has(primary)) return "động-tân";
+    if (ADJ_SET.has(primary)) return "tính từ";
+    if (VERB_SET.has(primary)) return "động từ";
+    if (mgL.includes("lượng từ")) return "lượng từ";
+    if (mgL.includes("trợ từ")) return "trợ từ";
+    if (mgL.includes("phó từ")) return "phó từ";
+    const cjkOnly = primary.replace(/[^\u4e00-\u9fff]/g, "");
+    if (/^([零一二两三四五六七八九十百千万几多少这那]|很多|一些|许多)[个只口位本件条杯碗张台辆次遍岁块元种双对套瓶间家]/.test(cjkOnly) && cjkOnly.length >= 3) return "cụm danh từ";
+    if (cjkOnly.includes("的") && !cjkOnly.endsWith("的") && cjkOnly.length >= 3) return "cụm danh từ";
+    if (primary.includes(" ") || cjkOnly.length >= 4) return classifyPhraseJS(primary, mgL);
+    if (cjkOnly.length === 3) return NOUN_SF.some((sf) => cjkOnly.endsWith(sf)) ? "danh từ" : classifyPhraseJS(primary, mgL);
+    if (NOUN_SF.some((sf) => cjkOnly.endsWith(sf))) return "danh từ";
+    if (/^(ăn|uống|đi|đến|về|mua|bán|xem|nhìn|nghe|nói|đọc|viết|học|dạy|làm|nấu|ngủ|mời|hỏi|chơi|nghỉ|thích|yêu|biết|muốn)/.test(mgL)) return "động từ";
+    return "danh từ";
+  }
+
+  function isPhrasePosJS(pos) { return ["cụm danh từ","cụm động từ","cụm tính từ","cụm từ"].includes(pos); }
+  function phraseCatJS(pos) { return ({ "cụm danh từ": "Cụm danh từ", "cụm động từ": "Cụm động từ", "cụm tính từ": "Cụm tính từ", "cụm từ": "Cụm từ giao tiếp" })[pos] || "Cụm từ bổ sung"; }
+
+  function enrichWithPOS(words) {
+    const pos_summary = {};
+    const phrases = [];
+    const seenPh = new Set();
+    const enriched = words.map((w) => {
+      const pos = classifyEntryJS(w.hanzi, w.meaning, w.pos, w.pinyin);
+      pos_summary[pos] = (pos_summary[pos] || 0) + 1;
+      if (isPhrasePosJS(pos) && !seenPh.has(w.hanzi)) {
+        phrases.push({ category: phraseCatJS(pos), hanzi: w.hanzi, pinyin: w.pinyin || "", meaning: w.meaning || "" });
+        seenPh.add(w.hanzi);
+      }
+      return { ...w, pos };
+    });
+    return { words: enriched, phrases, pos_summary };
+  }
+
   function annotateDuplicates(words, dedupMode) {
+    const enr = enrichWithPOS(words);
     const existingHz = new Set(DB.words.map((w) => w.hanzi));
     const existingPairs = new Set(DB.words.map((w) => `${w.hanzi}|${w.meaning_plain}`));
     const seenHz = new Set(), seenPairs = new Set();
     let newCount = 0, dupCount = 0;
-    const out = words.map((w) => {
+    const out = enr.words.map((w) => {
       const hz = String(w.hanzi || "").trim();
       const pair = `${hz}|${stripPlain(w.meaning || "")}`;
       let isDup = false;
@@ -696,7 +811,7 @@ STANDALONE_ADAPTER_JS = r"""
       if (isDup) dupCount++; else newCount++;
       return { ...w, is_duplicate: isDup };
     });
-    return { words: out, new_count: newCount, dup_count: dupCount };
+    return { words: out, phrases: enr.phrases, pos_summary: enr.pos_summary, new_count: newCount, dup_count: dupCount };
   }
 
   async function parseUploadedFile(file, defaultLesson, dedupMode) {
@@ -749,7 +864,7 @@ STANDALONE_ADAPTER_JS = r"""
     } else {
       throw new Error(`Chưa hỗ trợ định dạng '${ext}'. Hãy dùng PDF, Excel (.xlsx), Word (.docx), CSV, TXT, MD hoặc JSON.`);
     }
-    return { filename: file.name, file_hash: `${file.name}-${file.size}`, phrases: [], ...annotateDuplicates(words, dedupMode) };
+    return { filename: file.name, file_hash: `${file.name}-${file.size}`, ...annotateDuplicates(words, dedupMode) };
   }
 
   window.exportStandaloneHTML = function (includeProgress = false) {
@@ -849,12 +964,14 @@ STANDALONE_ADAPTER_JS = r"""
       const q = (sp.get("q") || "").trim().toLowerCase();
       const qp = stripPlain(q);
       const lesson = sp.get("lesson") || "all";
+      const pos = sp.get("pos") || "all";
       const status = sp.get("status") || "all";
       const ext = sp.get("extended") || "all";
       const favOnly = sp.get("favorites") === "1";
       const dueOnly = sp.get("due") === "1";
       return DB.words.filter((w) => {
         if (lesson !== "all" && w.lesson !== lesson) return false;
+        if (pos !== "all" && w.pos !== pos) return false;
         if (status !== "all" && w.status !== status) return false;
         if (ext === "main" && w.is_extended) return false;
         if (ext === "extended" && !w.is_extended) return false;
@@ -866,6 +983,22 @@ STANDALONE_ADAPTER_JS = r"""
         }
         return true;
       });
+    }
+
+    if (path === "/api/words/reclassify" && method === "POST") {
+      let updated = 0, added_phrases = 0;
+      const existingPh = new Set(DB.phrases.map((p) => p.hanzi));
+      DB.words.forEach((w) => {
+        const np = classifyEntryJS(w.hanzi, w.meaning, w.pos, w.pinyin);
+        if (np !== w.pos) { w.pos = np; updated++; }
+        if (isPhrasePosJS(np) && !existingPh.has(w.hanzi)) {
+          DB.phrases.push({ id: DB.phrases.length + 1, category: phraseCatJS(np), hanzi: w.hanzi, pinyin: w.pinyin || "", meaning: w.meaning });
+          existingPh.add(w.hanzi);
+          added_phrases++;
+        }
+      });
+      saveStore(DB);
+      return { updated, added_phrases };
     }
 
     if (path === "/api/words" && method === "POST") {
@@ -929,14 +1062,15 @@ STANDALONE_ADAPTER_JS = r"""
     }
     if (path === "/api/import/preview-text" && method === "POST") {
       const body = JSON.parse(options.body || "{}");
-      return { filename: "Văn bản dán trực tiếp", file_hash: "", phrases: [], ...annotateDuplicates(parseFreeText(body.text || "", body.default_lesson || "Từ mới tự dán"), body.dedup_mode || "hanzi_and_meaning") };
+      return { filename: "Văn bản dán trực tiếp", file_hash: "", ...annotateDuplicates(parseFreeText(body.text || "", body.default_lesson || "Từ mới tự dán"), body.dedup_mode || "hanzi_and_meaning") };
     }
     if (path === "/api/import/commit" && method === "POST") {
       const body = JSON.parse(options.body || "{}");
       const dedupMode = body.dedup_mode || "hanzi_and_meaning";
       const existingHz = new Set(DB.words.map((w) => w.hanzi));
       const existingPairs = new Set(DB.words.map((w) => `${w.hanzi}|${w.meaning_plain}`));
-      let added = 0, skipped = 0;
+      const existingPh = new Set(DB.phrases.map((p) => p.hanzi));
+      let added = 0, skipped = 0, addedPh = 0;
       const lessonsTouched = new Set();
       (body.words || []).forEach((w) => {
         const hz = String(w.hanzi || "").trim(), mg = String(w.meaning || "").trim();
@@ -944,12 +1078,23 @@ STANDALONE_ADAPTER_JS = r"""
         const pair = `${hz}|${stripPlain(mg)}`;
         if (dedupMode === "hanzi" && existingHz.has(hz)) { skipped++; return; }
         if (dedupMode === "hanzi_and_meaning" && existingPairs.has(pair)) { skipped++; return; }
-        const rec = makeWordRecord({ ...w, lesson: body.default_lesson || w.lesson || `Từ mới (${body.filename})` }, DB.nextId++, body.filename);
+        const pos = classifyEntryJS(hz, mg, w.pos, w.pinyin);
+        const rec = makeWordRecord({ ...w, pos, lesson: body.default_lesson || w.lesson || `Từ mới (${body.filename})` }, DB.nextId++, body.filename);
         DB.words.push(rec); existingHz.add(hz); existingPairs.add(pair); lessonsTouched.add(rec.lesson); added++;
+        if (isPhrasePosJS(pos) && !existingPh.has(hz)) {
+          DB.phrases.push({ id: DB.phrases.length + 1, category: phraseCatJS(pos), hanzi: hz, pinyin: rec.pinyin, meaning: rec.meaning });
+          existingPh.add(hz); addedPh++;
+        }
       });
-      DB.imports.unshift({ filename: body.filename || "import", added_words: added, skipped_words: skipped, added_phrases: 0, lesson_label: [...lessonsTouched].slice(0, 3).join(", "), imported_at: today });
+      (body.phrases || []).forEach((p) => {
+        if (p.hanzi && p.meaning && !existingPh.has(p.hanzi)) {
+          DB.phrases.push({ id: DB.phrases.length + 1, category: p.category || "Cụm từ bổ sung", hanzi: p.hanzi, pinyin: p.pinyin || "", meaning: p.meaning });
+          existingPh.add(p.hanzi); addedPh++;
+        }
+      });
+      DB.imports.unshift({ filename: body.filename || "import", added_words: added, skipped_words: skipped, added_phrases: addedPh, lesson_label: [...lessonsTouched].slice(0, 3).join(", "), imported_at: today });
       saveStore(DB);
-      return { added_words: added, skipped_words: skipped, added_phrases: 0 };
+      return { added_words: added, skipped_words: skipped, added_phrases: addedPh };
     }
 
     throw new Error("Không hỗ trợ endpoint: " + path);
@@ -962,8 +1107,9 @@ EXTRA_MOBILE_AND_SHARE_CSS = r"""
 @media (max-width: 768px) {
   .sidebar { position: fixed; bottom: 0; left: 0; right: 0; top: auto; height: auto; z-index: 90; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-right: none; border-bottom: none; border-top: 1px solid var(--border); box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.08); gap: 0; }
   .brand, .sidebar-footer { display: none; }
-  .nav { flex-direction: row; justify-content: space-around; gap: 2px; flex-wrap: nowrap; }
-  .nav-item { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 0.65rem; min-width: 0; flex: 1 1 0; text-align: center; }
+  .nav { flex-direction: row; justify-content: flex-start; gap: 4px; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-item { flex-direction: column; gap: 2px; padding: 6px 8px; font-size: 0.65rem; min-width: 62px; flex: 0 0 auto; text-align: center; }
   .nav-item > span:not(.nav-icon):not(.nav-badge) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .nav-icon { font-size: 1.15rem; width: auto; }
   .nav-badge { display: none; }
@@ -1018,35 +1164,42 @@ def build(args=None) -> None:
     )
 
     js = js.replace(
-        """function speakChinese(text) {
+        """function speakChinese(text, rate = 0.9) {
   const clean = String(text || "").replace(/[（(][^）)]*[）)]/g, "").split("/")[0].trim();
   if (!clean) return;
   if (currentAudio) {
     currentAudio.pause();
     currentAudio = null;
   }
+  if (rate < 0.8 && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = "zh-CN";
+    utter.rate = rate;
+    window.speechSynthesis.speak(utter);
+    return;
+  }
   const url = `/api/tts?text=${encodeURIComponent(clean)}`;
   const audio = new Audio(url);
   currentAudio = audio;
   audio.play().catch(() => {
-    // Fallback to browser SpeechSynthesis if offline/server TTS blocked
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(clean);
       utter.lang = "zh-CN";
-      utter.rate = 0.9;
+      utter.rate = rate;
       window.speechSynthesis.speak(utter);
     }
   });
 }""",
-        """function speakChinese(text) {
+        """function speakChinese(text, rate = 0.9) {
   const clean = String(text || "").replace(/[（(][^）)]*[）)]/g, "").split("/")[0].trim();
   if (!clean) return;
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(clean);
     utter.lang = "zh-CN";
-    utter.rate = 0.88;
+    utter.rate = rate;
     const voices = window.speechSynthesis.getVoices() || [];
     const zhVoice = voices.find((v) => /zh[-_]CN/i.test(v.lang)) || voices.find((v) => /zh/i.test(v.lang));
     if (zhVoice) utter.voice = zhVoice;

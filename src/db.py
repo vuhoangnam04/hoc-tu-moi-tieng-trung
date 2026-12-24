@@ -727,3 +727,29 @@ def export_all_words(db_path: Path = DB_PATH) -> list[dict[str, Any]]:
     with get_conn(db_path) as conn:
         rows = conn.execute("SELECT * FROM words ORDER BY id ASC").fetchall()
     return [_row_to_word(r) for r in rows]
+
+
+def reclassify_all_words(db_path: Path = DB_PATH) -> dict[str, Any]:
+    """Re-run smart POS & phrase classifier across all stored words and route phrases."""
+    from src import classifier
+
+    updated = 0
+    added_phrases = 0
+    summary: dict[str, int] = {}
+    with get_conn(db_path) as conn:
+        rows = conn.execute("SELECT id, hanzi, pinyin, pos, meaning FROM words").fetchall()
+        existing_ph = {r["hanzi"].strip() for r in conn.execute("SELECT hanzi FROM phrases").fetchall()}
+        for r in rows:
+            new_pos = classifier.classify_entry(r["hanzi"], r["meaning"], r["pos"], r["pinyin"])
+            summary[new_pos] = summary.get(new_pos, 0) + 1
+            if new_pos != (r["pos"] or "").strip():
+                conn.execute("UPDATE words SET pos = ? WHERE id = ?", (new_pos, r["id"]))
+                updated += 1
+            if classifier.is_phrase_pos(new_pos) and r["hanzi"].strip() not in existing_ph:
+                conn.execute(
+                    "INSERT INTO phrases (category, hanzi, pinyin, meaning, source_file) VALUES (?, ?, ?, ?, ?)",
+                    (classifier.phrase_category_for(new_pos), r["hanzi"].strip(), r["pinyin"] or "", r["meaning"], "Tự phân loại"),
+                )
+                existing_ph.add(r["hanzi"].strip())
+                added_phrases += 1
+    return {"updated": updated, "added_phrases": added_phrases, "pos_summary": summary}

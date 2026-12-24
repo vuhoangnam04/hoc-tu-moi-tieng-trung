@@ -27,16 +27,35 @@ const state = {
   // Import preview
   selectedFile: null,
   previewPayload: null,
+  // AI Reflex
+  aiCurrentPrompt: null,
+  aiTargetWords: [],
+  aiHistory: [],
+  // Pronunciation Trainer
+  pronTarget: "你好，我很高兴认识你！",
+  pronMeta: { pinyin: "nǐ hǎo, wǒ hěn gāoxìng rènshi nǐ!", meaning: "Xin chào, tôi rất vui được làm quen với bạn!" },
+  pronLastResult: null,
+  pronHistory: [],
+  // Cached words dictionary for pinyin lookup
+  wordDictMap: new Map(),
 };
+
+const POS_CATEGORIES = [
+  "danh từ", "động từ", "động-tân", "tính từ", "đại từ", "phó từ", "trợ từ", "trợ đt",
+  "lượng từ", "giới từ", "liên từ", "số từ", "phương vị", "thán từ", "hậu tố", "tên riêng",
+  "cụm danh từ", "cụm động từ", "cụm tính từ", "cụm từ",
+];
 
 const VIEW_META = {
   dashboard: ["Tổng quan học tập", "Tiến độ từ vựng tiếng Trung & bài học của bạn"],
   flashcards: ["Flashcard SM-2", "Lặp lại ngắt quãng giúp ghi nhớ sâu và lâu quên"],
-  quiz: ["Trắc nghiệm nhanh", "Kiểm tra phản xạ Hán tự, Pinyin, nghe & nghĩa Việt"],
+  quiz: ["Trắc nghiệm nhanh", "Kiểm tra phản xạ Hán tự, nghe & nghĩa Việt (không hiện pinyin gợi ý)"],
   typing: ["Luyện nghe & Gõ", "Gõ Pinyin (không cần dấu thanh) hoặc chữ Hán"],
-  vocab: ["Kho từ vựng", "Tìm kiếm, đánh dấu sao, chỉnh sửa & xuất dữ liệu"],
-  phrases: ["Cụm từ & Ngữ pháp", "Tổng hợp cụm từ thông dụng, mẫu câu hỏi & ngữ pháp"],
-  import: ["Nhập file từ mới", "Thả file PDF, Excel, Word, CSV, TXT, JSON — tự lọc trùng lặp"],
+  ai_reflex: ["Luyện phản xạ với AI", "AI đặt câu/hỏi — bạn trả lời bằng giọng nói tiếng Trung"],
+  pronunciation: ["Luyện phát âm & Chấm điểm", "Nghe mẫu, đọc lại qua mic và chỉ rõ chữ đọc sai"],
+  vocab: ["Kho từ vựng", "Tìm kiếm, lọc theo loại từ/nhóm, chỉnh sửa & xuất dữ liệu"],
+  phrases: ["Cụm từ & Ngữ pháp", "Tổng hợp cụm danh từ, cụm động từ, mẫu câu hỏi & ngữ pháp"],
+  import: ["Nhập file từ mới", "Thả file PDF, Excel, Word, CSV, TXT, JSON — tự phân loại & lọc trùng"],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -81,23 +100,30 @@ async function api(url, options = {}) {
 
 // ── Audio Pronunciation (instant Web Speech zh-CN with server TTS fallback) ──
 let currentAudio = null;
-function speakChinese(text) {
+function speakChinese(text, rate = 0.9) {
   const clean = String(text || "").replace(/[（(][^）)]*[）)]/g, "").split("/")[0].trim();
   if (!clean) return;
   if (currentAudio) {
     currentAudio.pause();
     currentAudio = null;
   }
+  if (rate < 0.8 && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = "zh-CN";
+    utter.rate = rate;
+    window.speechSynthesis.speak(utter);
+    return;
+  }
   const url = `/api/tts?text=${encodeURIComponent(clean)}`;
   const audio = new Audio(url);
   currentAudio = audio;
   audio.play().catch(() => {
-    // Fallback to browser SpeechSynthesis if offline/server TTS blocked
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(clean);
       utter.lang = "zh-CN";
-      utter.rate = 0.9;
+      utter.rate = rate;
       window.speechSynthesis.speak(utter);
     }
   });
@@ -126,6 +152,13 @@ function switchView(viewName, opts = {}) {
   if (viewName === "typing") {
     if (state.typeList.length === 0) startTyping();
   }
+  if (viewName === "ai_reflex") {
+    initAIReflexView();
+  }
+  if (viewName === "pronunciation") {
+    if (opts.text) setPronTarget(opts.text, opts.pinyin || "", opts.meaning || "");
+    else renderPronDisplay();
+  }
   if (viewName === "vocab") loadVocabTable();
   if (viewName === "phrases") loadReference();
   if (viewName === "import") loadImportFolder();
@@ -134,9 +167,10 @@ function switchView(viewName, opts = {}) {
 // ── Lesson Selectors ─────────────────────────────────────────────────────────
 async function refreshLessons() {
   state.lessons = await api("/api/lessons");
-  const ids = ["fc-lesson", "quiz-lesson", "type-lesson", "vocab-lesson"];
+  const ids = ["fc-lesson", "quiz-lesson", "type-lesson", "vocab-lesson", "ai-lesson", "pron-lesson"];
   ids.forEach((id) => {
     const sel = $(id);
+    if (!sel) return;
     const prev = sel.value || "all";
     sel.innerHTML = `<option value="all">Tất cả bài học (${state.lessons.reduce((s, l) => s + l.total, 0)} từ)</option>` +
       state.lessons
@@ -144,6 +178,27 @@ async function refreshLessons() {
         .join("");
     if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
   });
+  await refreshPosDropdown();
+}
+
+async function refreshPosDropdown() {
+  const posSel = $("vocab-pos");
+  if (!posSel) return;
+  const allWords = await api("/api/words");
+  state.allWordsForQuiz = allWords;
+  state.wordDictMap = new Map();
+  const counts = {};
+  allWords.forEach((w) => {
+    const p = (w.pos || "").trim();
+    if (p) counts[p] = (counts[p] || 0) + 1;
+    const hz = (w.hanzi || "").split("/")[0].trim();
+    if (hz && !state.wordDictMap.has(hz)) state.wordDictMap.set(hz, w);
+  });
+  const prev = posSel.value || "all";
+  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  posSel.innerHTML = `<option value="all">Tất cả loại từ / nhóm (${allWords.length})</option>` +
+    sorted.map(([p, c]) => `<option value="${escapeHtml(p)}">${escapeHtml(p)} (${c})</option>`).join("");
+  if ([...posSel.options].some((o) => o.value === prev)) posSel.value = prev;
 }
 
 // ── Dashboard ────────────────────────────────────────────────────────────────
@@ -398,31 +453,25 @@ function renderQuizQuestion() {
   $("quiz-next-btn").classList.add("hidden");
 
   const qEl = $("quiz-question");
-  const pyEl = $("quiz-pinyin");
   const labelEl = $("quiz-label");
 
   if (mode === "zh-vi") {
     labelEl.textContent = "Chọn nghĩa tiếng Việt đúng:";
     qEl.textContent = word.hanzi;
     qEl.classList.remove("vi-mode");
-    pyEl.textContent = word.pinyin;
-    pyEl.classList.remove("hidden");
   } else if (mode === "vi-zh") {
     labelEl.textContent = "Chọn Hán tự đúng cho nghĩa sau:";
     qEl.textContent = word.meaning;
     qEl.classList.add("vi-mode");
-    pyEl.classList.add("hidden");
   } else if (mode === "audio-vi") {
     labelEl.textContent = "Nghe phát âm và chọn nghĩa đúng:";
     qEl.textContent = "🎧";
     qEl.classList.remove("vi-mode");
-    pyEl.classList.add("hidden");
     speakChinese(word.hanzi);
   } else {
     labelEl.textContent = "Chọn Pinyin đúng của từ:";
     qEl.textContent = word.hanzi;
     qEl.classList.remove("vi-mode");
-    pyEl.classList.add("hidden");
   }
 
   // Build 4 unique options
@@ -561,6 +610,7 @@ async function loadVocabTable() {
   const params = new URLSearchParams({
     q: $("vocab-search").value.trim(),
     lesson: $("vocab-lesson").value || "all",
+    pos: ($("vocab-pos") && $("vocab-pos").value) || "all",
     status: $("vocab-status").value || "all",
     extended: $("vocab-extended").value || "all",
     favorites: $("vocab-fav-only").checked ? "1" : "0",
@@ -580,13 +630,14 @@ async function loadVocabTable() {
       <td><button class="icon-btn fav-toggle" data-id="${w.id}" data-fav="${w.is_favorite ? 1 : 0}" style="width:28px;height:28px;font-size:0.9rem;color:${w.is_favorite ? "var(--gold)" : ""}">${w.is_favorite ? "★" : "☆"}</button></td>
       <td><span class="word-hanzi">${escapeHtml(w.hanzi)}</span> ${w.is_extended ? '<span class="pill pill-blue" style="font-size:0.68rem">MR</span>' : ""}</td>
       <td>${escapeHtml(w.pinyin)}</td>
-      <td class="muted">${escapeHtml(w.pos)}</td>
+      <td><span class="pill">${escapeHtml(w.pos || "danh từ")}</span></td>
       <td>${escapeHtml(w.meaning)}${w.notes ? `<div class="muted small">${escapeHtml(w.notes)}</div>` : ""}</td>
       <td class="small muted">${escapeHtml(w.lesson)}</td>
       <td>${statusBadge[w.status] || statusBadge.new}</td>
       <td>
         <div class="row-actions">
           <button class="icon-btn speak-row" data-hanzi="${escapeHtml(w.hanzi)}" style="width:28px;height:28px" title="Nghe">🔊</button>
+          <button class="icon-btn pron-row" data-hanzi="${escapeHtml(w.hanzi)}" data-pinyin="${escapeHtml(w.pinyin)}" data-meaning="${escapeHtml(w.meaning)}" style="width:28px;height:28px" title="Luyện phát âm">🎤</button>
           <button class="icon-btn edit-row" data-id="${w.id}" style="width:28px;height:28px" title="Sửa">✏️</button>
           <button class="icon-btn del-row" data-id="${w.id}" style="width:28px;height:28px" title="Xóa">🗑️</button>
         </div>
@@ -595,6 +646,9 @@ async function loadVocabTable() {
   `).join("");
 
   document.querySelectorAll(".speak-row").forEach((b) => b.addEventListener("click", () => speakChinese(b.dataset.hanzi)));
+  document.querySelectorAll(".pron-row").forEach((b) => b.addEventListener("click", () => {
+    switchView("pronunciation", { text: b.dataset.hanzi, pinyin: b.dataset.pinyin, meaning: b.dataset.meaning });
+  }));
   document.querySelectorAll(".fav-toggle").forEach((b) => b.addEventListener("click", async () => {
     await api(`/api/words/${b.dataset.id}`, {
       method: "PUT",
@@ -661,16 +715,30 @@ async function submitWordForm(e) {
 // ── Phrases & Grammar ────────────────────────────────────────────────────────
 async function loadReference() {
   const q = $("phrase-search").value.trim();
-  const [phrases, grammar] = await Promise.all([
+  const catSel = $("phrase-category");
+  const selectedCat = (catSel && catSel.value) || "all";
+  const [allPhrases, grammar] = await Promise.all([
     api(`/api/phrases?q=${encodeURIComponent(q)}`),
     api("/api/grammar"),
   ]);
+
+  if (catSel) {
+    const cats = [...new Set(allPhrases.map((p) => p.category).filter(Boolean))];
+    catSel.innerHTML = `<option value="all">Tất cả nhóm cụm từ (${allPhrases.length})</option>` +
+      cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    if ([...catSel.options].some((o) => o.value === selectedCat)) catSel.value = selectedCat;
+  }
+  const activeCat = (catSel && catSel.value) || "all";
+  const phrases = activeCat === "all" ? allPhrases : allPhrases.filter((p) => p.category === activeCat);
 
   $("phrases-grid").innerHTML = phrases.map((p) => `
     <div class="ref-card">
       <div class="ref-card-head">
         <span class="pill pill-gold">${escapeHtml(p.category)}</span>
-        <button class="icon-btn speak-phrase" data-hanzi="${escapeHtml(p.hanzi)}" style="width:28px;height:28px">🔊</button>
+        <div class="row-actions">
+          <button class="icon-btn speak-phrase" data-hanzi="${escapeHtml(p.hanzi)}" style="width:28px;height:28px" title="Nghe">🔊</button>
+          <button class="icon-btn pron-phrase" data-hanzi="${escapeHtml(p.hanzi)}" data-pinyin="${escapeHtml(p.pinyin)}" data-meaning="${escapeHtml(p.meaning)}" style="width:28px;height:28px" title="Luyện phát âm">🎤</button>
+        </div>
       </div>
       <div class="ref-hanzi">${escapeHtml(p.hanzi)}</div>
       <div class="ref-pinyin">${escapeHtml(p.pinyin)}</div>
@@ -678,6 +746,9 @@ async function loadReference() {
     </div>
   `).join("");
   document.querySelectorAll(".speak-phrase").forEach((b) => b.addEventListener("click", () => speakChinese(b.dataset.hanzi)));
+  document.querySelectorAll(".pron-phrase").forEach((b) => b.addEventListener("click", () => {
+    switchView("pronunciation", { text: b.dataset.hanzi, pinyin: b.dataset.pinyin, meaning: b.dataset.meaning });
+  }));
 
   $("patterns-list").innerHTML = grammar.filter((g) => g.item_type === "pattern").map((g) => `
     <div class="grammar-card">
@@ -785,18 +856,50 @@ function showPreview(parsed) {
   $("import-preview-panel").classList.remove("hidden");
   $("preview-summary").textContent =
     `File "${parsed.filename}": phát hiện ${parsed.words.length} từ (${parsed.new_count} từ mới, ${parsed.dup_count} từ trùng)` +
-    (parsed.phrases?.length ? ` và ${parsed.phrases.length} cụm từ.` : ".");
-  $("preview-tbody").innerHTML = parsed.words.map((w, i) => `
-    <tr class="${w.is_duplicate ? "dup-row" : ""}">
-      <td><input type="checkbox" class="preview-chk" data-idx="${i}" ${w.is_duplicate ? "" : "checked"} /></td>
-      <td class="word-hanzi">${escapeHtml(w.hanzi)}</td>
-      <td>${escapeHtml(w.pinyin)}</td>
-      <td class="muted">${escapeHtml(w.pos)}</td>
-      <td>${escapeHtml(w.meaning)}</td>
-      <td class="small">${escapeHtml(w.lesson)}</td>
-      <td>${w.is_duplicate ? '<span class="pill">Đã có</span>' : '<span class="pill pill-jade">Mới</span>'}</td>
-    </tr>
-  `).join("");
+    (parsed.phrases?.length ? ` • tự gom ${parsed.phrases.length} cụm từ vào đúng nhóm.` : ".");
+
+  // Render auto-classified POS summary pills
+  const summaryEl = $("preview-pos-summary");
+  if (summaryEl) {
+    const counts = parsed.pos_summary || {};
+    if (!Object.keys(counts).length) {
+      parsed.words.forEach((w) => {
+        const p = (w.pos || "danh từ").trim();
+        counts[p] = (counts[p] || 0) + 1;
+      });
+    }
+    summaryEl.innerHTML = Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => `<span class="pill ${k.startsWith("cụm") ? "pill-gold" : "pill-blue"}">${escapeHtml(k)}: ${v}</span>`)
+      .join("");
+  }
+
+  $("preview-tbody").innerHTML = parsed.words.map((w, i) => {
+    const curPos = (w.pos || "danh từ").trim();
+    const opts = POS_CATEGORIES.includes(curPos) ? POS_CATEGORIES : [curPos, ...POS_CATEGORIES];
+    const selectHtml = `<select class="pos-select-inline preview-pos" data-idx="${i}">` +
+      opts.map((p) => `<option value="${escapeHtml(p)}" ${p === curPos ? "selected" : ""}>${escapeHtml(p)}</option>`).join("") +
+      `</select>`;
+    return `
+      <tr class="${w.is_duplicate ? "dup-row" : ""}">
+        <td><input type="checkbox" class="preview-chk" data-idx="${i}" ${w.is_duplicate ? "" : "checked"} /></td>
+        <td class="word-hanzi">${escapeHtml(w.hanzi)}</td>
+        <td>${escapeHtml(w.pinyin)}</td>
+        <td>${selectHtml}</td>
+        <td>${escapeHtml(w.meaning)}</td>
+        <td class="small">${escapeHtml(w.lesson)}</td>
+        <td>${w.is_duplicate ? '<span class="pill">Đã có</span>' : '<span class="pill pill-jade">Mới</span>'}</td>
+      </tr>
+    `;
+  }).join("");
+  document.querySelectorAll(".preview-pos").forEach((sel) => {
+    sel.addEventListener("change", () => {
+      const idx = parseInt(sel.dataset.idx, 10);
+      if (state.previewPayload && state.previewPayload.words[idx]) {
+        state.previewPayload.words[idx].pos = sel.value;
+      }
+    });
+  });
   $("import-preview-panel").scrollIntoView({ behavior: "smooth" });
 }
 
@@ -950,7 +1053,19 @@ function wireEvents() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(loadVocabTable, 220);
   });
-  ["vocab-lesson", "vocab-status", "vocab-extended", "vocab-fav-only"].forEach((id) =>
+  $("vocab-lesson").addEventListener("change", loadVocabTable);
+  $("vocab-pos")?.addEventListener("change", loadVocabTable);
+  $("btn-reclassify-all")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/words/reclassify", { method: "POST" });
+      toast(`🏷️ Đã tự phân loại lại ${res.updated} từ & đồng bộ ${res.added_phrases} cụm từ!`, "success");
+      await refreshPosDropdown();
+      loadVocabTable();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+  ["vocab-status", "vocab-extended", "vocab-fav-only"].forEach((id) =>
     $(id).addEventListener("change", loadVocabTable)
   );
   $("btn-add-word").addEventListener("click", () => openWordModal());
@@ -980,6 +1095,59 @@ function wireEvents() {
     })
   );
   $("phrase-search").addEventListener("input", loadReference);
+  $("phrase-category")?.addEventListener("change", loadReference);
+
+  // AI Reflex events
+  $("ai-toggle-key-btn")?.addEventListener("click", () => $("ai-key-panel").classList.toggle("hidden"));
+  $("ai-save-key-btn")?.addEventListener("click", () => {
+    const val = $("ai-key-input").value.trim();
+    if (!val) return toast("Vui lòng dán API Key.", "error");
+    localStorage.setItem("cvs_gemini_key", val);
+    updateAIKeyStatus();
+    $("ai-key-panel").classList.add("hidden");
+    toast("✅ Đã lưu Gemini API Key trên trình duyệt của bạn!", "success");
+  });
+  $("ai-clear-key-btn")?.addEventListener("click", () => {
+    localStorage.removeItem("cvs_gemini_key");
+    $("ai-key-input").value = "";
+    updateAIKeyStatus();
+    toast("Đã xóa API Key.", "info");
+  });
+  $("ai-new-prompt-btn")?.addEventListener("click", generateAIReflexPrompt);
+  $("ai-mode")?.addEventListener("change", generateAIReflexPrompt);
+  $("ai-listen-btn")?.addEventListener("click", () => state.aiCurrentPrompt && speakChinese(state.aiCurrentPrompt.zh, 0.9));
+  $("ai-listen-slow-btn")?.addEventListener("click", () => state.aiCurrentPrompt && speakChinese(state.aiCurrentPrompt.zh, 0.58));
+  $("ai-toggle-hint-btn")?.addEventListener("click", () => {
+    $("ai-prompt-py").classList.toggle("hidden");
+    $("ai-prompt-vi").classList.toggle("hidden");
+  });
+  $("ai-mic-btn")?.addEventListener("click", () => toggleSpeechMic("ai"));
+  $("ai-answer-form")?.addEventListener("submit", gradeAIReflexAnswer);
+  $("ai-clear-history")?.addEventListener("click", () => {
+    state.aiHistory = [];
+    renderAIHistory();
+  });
+
+  // Pronunciation Trainer events
+  $("pron-set-btn")?.addEventListener("click", () => {
+    const t = $("pron-input").value.trim();
+    if (!t) return toast("Hãy nhập từ hoặc câu tiếng Trung.", "error");
+    setPronTarget(t);
+  });
+  $("pron-input")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      $("pron-set-btn").click();
+    }
+  });
+  $("pron-random-word-btn")?.addEventListener("click", pickRandomPronWord);
+  $("pron-random-phrase-btn")?.addEventListener("click", pickRandomPronPhrase);
+  $("pron-show-pinyin")?.addEventListener("change", renderPronDisplay);
+  $("pron-listen-btn")?.addEventListener("click", () => speakChinese(state.pronTarget, 0.9));
+  $("pron-listen-slow-btn")?.addEventListener("click", () => speakChinese(state.pronTarget, 0.58));
+  $("pron-mic-btn")?.addEventListener("click", () => toggleSpeechMic("pron"));
+  $("pron-retry-btn")?.addEventListener("click", () => toggleSpeechMic("pron"));
+  $("pron-ai-tip-btn")?.addEventListener("click", askAIPronunciationTip);
 
   // Import dropzone
   const dz = $("dropzone");
@@ -1021,6 +1189,536 @@ function wireEvents() {
       window.__APPLY_APP_UPDATE__();
     }
   });
+}
+
+// ── Shared Speech Recognition (zh-CN) ────────────────────────────────────────
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+let activeRec = null;
+let activeRecTarget = null;
+
+function stopActiveMic() {
+  if (activeRec) {
+    try { activeRec.stop(); } catch {}
+    activeRec = null;
+  }
+  activeRecTarget = null;
+  $("ai-mic-btn")?.classList.remove("recording");
+  $("pron-mic-btn")?.classList.remove("recording");
+  if ($("ai-mic-label")) $("ai-mic-label").textContent = "Bấm để nói tiếng Trung";
+  if ($("pron-mic-label")) $("pron-mic-label").textContent = "Bấm để đọc & chấm điểm";
+}
+
+function toggleSpeechMic(target) {
+  if (activeRec && activeRecTarget === target) {
+    stopActiveMic();
+    return;
+  }
+  stopActiveMic();
+  if (!SpeechRec) {
+    const msg = "Trình duyệt này chưa hỗ trợ nhận diện giọng nói. Hãy mở bằng Chrome, Edge hoặc Safari mới nhất!";
+    toast(msg, "error");
+    if (target === "ai") $("ai-mic-status").textContent = msg;
+    else $("pron-mic-status").textContent = msg;
+    return;
+  }
+
+  const rec = new SpeechRec();
+  rec.lang = "zh-CN";
+  rec.interimResults = true;
+  rec.maxAlternatives = 5;
+  rec.continuous = false;
+  activeRec = rec;
+  activeRecTarget = target;
+
+  const btn = target === "ai" ? $("ai-mic-btn") : $("pron-mic-btn");
+  const lbl = target === "ai" ? $("ai-mic-label") : $("pron-mic-label");
+  const st = target === "ai" ? $("ai-mic-status") : $("pron-mic-status");
+  btn.classList.add("recording");
+  lbl.textContent = "Đang nghe... (bấm để dừng)";
+  st.textContent = "🎙 Hãy nói tiếng Trung rõ ràng vào micro...";
+
+  let finalAlts = [];
+  let latestInterim = "";
+
+  rec.onresult = (e) => {
+    latestInterim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) {
+        finalAlts = [];
+        for (let j = 0; j < r.length; j++) finalAlts.push(r[j].transcript);
+      } else {
+        latestInterim += r[0].transcript;
+      }
+    }
+    const preview = (finalAlts[0] || latestInterim || "").trim();
+    if (target === "ai" && preview) $("ai-answer-input").value = preview;
+    if (preview) st.textContent = `Đang nghe: "${preview}"`;
+  };
+
+  rec.onerror = (e) => {
+    const reason = e.error === "not-allowed"
+      ? "Bạn chưa cấp quyền Micro cho trình duyệt."
+      : e.error === "no-speech"
+        ? "Chưa nghe thấy giọng nói, hãy bấm lại và nói to hơn."
+        : `Lỗi micro: ${e.error}`;
+    st.textContent = reason;
+    toast(reason, "error");
+    stopActiveMic();
+  };
+
+  rec.onend = () => {
+    const best = finalAlts[0] || latestInterim;
+    stopActiveMic();
+    if (!best || !best.trim()) {
+      st.textContent = "Chưa thu được giọng nói. Thử bấm lại nhé!";
+      return;
+    }
+    if (target === "ai") {
+      $("ai-answer-input").value = best.trim();
+      st.textContent = `✅ Đã thu: "${best.trim()}" — bấm "Chấm phản xạ" hoặc tự động kiểm tra!`;
+    } else {
+      st.textContent = `✅ Đã thu: "${best.trim()}"`;
+      gradePronunciation(finalAlts.length ? finalAlts : [best.trim()]);
+    }
+  };
+
+  try {
+    rec.start();
+  } catch (err) {
+    toast("Không mở được micro: " + err.message, "error");
+    stopActiveMic();
+  }
+}
+
+// ── Shared Gemini AI JSON Helper (Flask proxy OR direct browser REST) ────────
+function getUserGeminiKey() {
+  return (localStorage.getItem("cvs_gemini_key") || "").trim();
+}
+
+function updateAIKeyStatus() {
+  const key = getUserGeminiKey();
+  const badge = $("ai-key-status");
+  if (!badge) return;
+  if (key) {
+    badge.textContent = `Đã lưu key (...${key.slice(-6)})`;
+    badge.className = "pill pill-jade";
+  } else if (state.stats && state.stats.has_gemini_key) {
+    badge.textContent = "Đang dùng key từ file .env";
+    badge.className = "pill pill-jade";
+  } else {
+    badge.textContent = "Chưa nhập key (dùng chế độ mẫu)";
+    badge.className = "pill pill-gold";
+  }
+}
+
+async function callGeminiJSON(prompt) {
+  const key = getUserGeminiKey();
+  if (!window.__STANDALONE_MODE__) {
+    return await api("/api/ai/reflex", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt, api_key: key }),
+    });
+  }
+  if (!key) throw new Error("NO_KEY");
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.5-flash-lite"];
+  let lastErr = null;
+  for (const m of models) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.5, responseMimeType: "application/json" },
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      const cleaned = raw.replace(/^```(?:json)?\s*|\s*```$/gi, "").trim();
+      return JSON.parse(cleaned);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error("Không gọi được Gemini API");
+}
+
+// ── AI Reflex Practice ───────────────────────────────────────────────────────
+const OFFLINE_REFLEX_TEMPLATES = [
+  { zh: "你好！你叫什么名字？", py: "Nǐ hǎo! Nǐ jiào shénme míngzi?", vi: "Xin chào! Bạn tên là gì?", sample: "你好！我叫小明。", samplePy: "Nǐ hǎo! Wǒ jiào Xiǎomíng.", sampleVi: "Xin chào! Tôi tên là Tiểu Minh." },
+  { zh: "你今天忙吗？", py: "Nǐ jīntiān máng ma?", vi: "Hôm nay bạn có bận không?", sample: "我今天不太忙。", samplePy: "Wǒ jīntiān bú tài máng.", sampleVi: "Hôm nay tôi không bận lắm." },
+  { zh: "你家有几口人？", py: "Nǐ jiā yǒu jǐ kǒu rén?", vi: "Nhà bạn có mấy người?", sample: "我家有四口人。", samplePy: "Wǒ jiā yǒu sì kǒu rén.", sampleVi: "Nhà tôi có 4 người." },
+  { zh: "你喜欢吃什么菜？", py: "Nǐ xǐhuan chī shénme cài?", vi: "Bạn thích ăn món gì?", sample: "我喜欢吃中国菜。", samplePy: "Wǒ xǐhuan chī Zhōngguó cài.", sampleVi: "Tôi thích ăn món Trung Quốc." },
+  { zh: "现在几点了？", py: "Xiànzài jǐ diǎn le?", vi: "Bây giờ là mấy giờ rồi?", sample: "现在晚上八点半。", samplePy: "Xiànzài wǎnshang bā diǎn bàn.", sampleVi: "Bây giờ là 8 giờ rưỡi tối." },
+  { zh: "你明天想去哪儿？", py: "Nǐ míngtiān xiǎng qù nǎr?", vi: "Ngày mai bạn muốn đi đâu?", sample: "我明天想去超市买东西。", samplePy: "Wǒ míngtiān xiǎng qù chāoshì mǎi dōngxi.", sampleVi: "Ngày mai tôi muốn đi siêu thị mua đồ." },
+  { zh: "你会做饭吗？", py: "Nǐ huì zuòfàn ma?", vi: "Bạn biết nấu cơm không?", sample: "我会做一点儿中国菜。", samplePy: "Wǒ huì zuò yìdiǎnr Zhōngguó cài.", sampleVi: "Tôi biết nấu một chút món Trung Quốc." },
+  { zh: "你在哪儿工作？", py: "Nǐ zài nǎr gōngzuò?", vi: "Bạn làm việc ở đâu?", sample: "我在医院工作。", samplePy: "Wǒ zài yīyuàn gōngzuò.", sampleVi: "Tôi làm việc ở bệnh viện." },
+];
+
+async function initAIReflexView() {
+  updateAIKeyStatus();
+  const savedKey = getUserGeminiKey();
+  if (savedKey && $("ai-key-input")) $("ai-key-input").value = savedKey;
+  if (!state.aiCurrentPrompt) await generateAIReflexPrompt();
+}
+
+async function generateAIReflexPrompt() {
+  const lesson = ($("ai-lesson") && $("ai-lesson").value) || "all";
+  const mode = ($("ai-mode") && $("ai-mode").value) || "qa";
+  const level = ($("ai-level") && $("ai-level").value) || "HSK 1";
+
+  const pool = await api(`/api/words?${new URLSearchParams({ lesson }).toString()}`);
+  const picked = shuffle(pool).slice(0, Math.min(3, pool.length));
+  state.aiTargetWords = picked;
+  $("ai-target-words").innerHTML = `<span class="small muted">Từ gợi ý:</span>` +
+    picked.map((w) => `<span class="pill pill-gold" title="${escapeHtml(w.meaning)}">${escapeHtml(w.hanzi)} (${escapeHtml(w.pinyin)})</span>`).join("");
+
+  $("ai-feedback-box").classList.add("hidden");
+  $("ai-answer-input").value = "";
+  $("ai-prompt-py").classList.add("hidden");
+  $("ai-prompt-vi").classList.add("hidden");
+
+  const modeLabels = {
+    qa: "AI đặt câu hỏi cho bạn (hãy trả lời bằng tiếng Trung):",
+    sentence: "Hãy đặt 1 câu tiếng Trung sử dụng ít nhất 1 từ gợi ý trên:",
+    roleplay: "Tình huống giao tiếp (hãy phản xạ trả lời tự nhiên):",
+  };
+  $("ai-prompt-role").textContent = modeLabels[mode] || modeLabels.qa;
+
+  const canUseAI = !!getUserGeminiKey() || (!window.__STANDALONE_MODE__ && state.stats?.has_gemini_key);
+  if (canUseAI) {
+    $("ai-prompt-zh").textContent = "Đang nhờ AI nghĩ câu hỏi...";
+    try {
+      const targetStr = picked.map((w) => `${w.hanzi} (${w.pinyin}: ${w.meaning})`).join(", ");
+      const prompt = `Bạn là giáo viên tiếng Trung giao tiếp (${level}). Hãy tạo 1 bài luyện phản xạ kiểu "${mode}" sử dụng các từ sau: ${targetStr}.
+Trả về JSON đúng định dạng:
+{
+  "zh": "Câu hỏi/tình huống ngắn tự nhiên bằng tiếng Trung giản thể",
+  "py": "Pinyin có đầy đủ dấu thanh",
+  "vi": "Nghĩa tiếng Việt ngắn gọn",
+  "sample": "1 câu trả lời mẫu tự nhiên bằng tiếng Trung",
+  "samplePy": "Pinyin câu trả lời mẫu",
+  "sampleVi": "Nghĩa câu trả lời mẫu"
+}`;
+      const res = await callGeminiJSON(prompt);
+      state.aiCurrentPrompt = res;
+    } catch {
+      state.aiCurrentPrompt = pickOfflineReflex(mode, picked);
+    }
+  } else {
+    state.aiCurrentPrompt = pickOfflineReflex(mode, picked);
+  }
+
+  $("ai-prompt-zh").textContent = state.aiCurrentPrompt.zh;
+  $("ai-prompt-py").textContent = state.aiCurrentPrompt.py || "";
+  $("ai-prompt-vi").textContent = state.aiCurrentPrompt.vi || "";
+  speakChinese(state.aiCurrentPrompt.zh, 0.9);
+}
+
+function pickOfflineReflex(mode, picked) {
+  if (mode === "sentence" && picked.length) {
+    const w = picked[0];
+    return {
+      zh: `请用「${w.hanzi}」造一个句子`,
+      py: `Qǐng yòng "${w.pinyin}" zào yí gè jùzi.`,
+      vi: `Hãy đặt 1 câu với từ "${w.hanzi}" (${w.meaning}).`,
+      sample: `我喜欢「${w.hanzi}」这个词。`,
+      samplePy: `Wǒ xǐhuan "${w.pinyin}" zhège cí.`,
+      sampleVi: `Tôi thích từ "${w.hanzi}".`,
+    };
+  }
+  return shuffle(OFFLINE_REFLEX_TEMPLATES)[0];
+}
+
+async function gradeAIReflexAnswer(e) {
+  e.preventDefault();
+  const ans = $("ai-answer-input").value.trim();
+  if (!ans) return toast("Hãy nói hoặc gõ câu trả lời tiếng Trung trước nhé!", "error");
+  const cur = state.aiCurrentPrompt;
+  if (!cur) return;
+
+  const box = $("ai-feedback-box");
+  box.classList.remove("hidden", "warn", "bad");
+  box.innerHTML = "⏳ Đang chấm điểm và phân tích câu của bạn...";
+
+  let result = null;
+  const canUseAI = !!getUserGeminiKey() || (!window.__STANDALONE_MODE__ && state.stats?.has_gemini_key);
+  if (canUseAI) {
+    try {
+      const targetStr = state.aiTargetWords.map((w) => `${w.hanzi} (${w.meaning})`).join(", ");
+      const prompt = `Bạn là giáo viên tiếng Trung. Học viên đang luyện phản xạ.
+Câu hỏi/đề bài: ${cur.zh} (${cur.vi})
+Từ mục tiêu: ${targetStr}
+Câu trả lời của học viên: ${ans}
+Hãy chấm điểm (0-100) và nhận xét ngắn gọn, dễ hiểu bằng tiếng Việt. Trả về JSON:
+{
+  "score": 85,
+  "feedback": "Nhận xét cụ thể về ngữ pháp, từ vựng và độ tự nhiên",
+  "better_zh": "Câu trả lời tự nhiên/chuẩn hơn bằng tiếng Trung",
+  "better_py": "Pinyin có dấu thanh của câu trên",
+  "better_vi": "Nghĩa tiếng Việt",
+  "mistakes": "Ghi ngắn lỗi sai nếu có, hoặc 'Không có lỗi'"
+}`;
+      result = await callGeminiJSON(prompt);
+    } catch {
+      result = null;
+    }
+  }
+
+  if (!result) {
+    const hasCjk = /[\u4e00-\u9fff]/.test(ans);
+    const usedTarget = state.aiTargetWords.filter((w) => ans.includes(w.hanzi.split("/")[0]));
+    const score = !hasCjk ? 25 : Math.min(95, 60 + ans.length * 3 + usedTarget.length * 10);
+    result = {
+      score,
+      feedback: hasCjk
+        ? `Tốt lắm! Bạn đã phản xạ bằng tiếng Trung (${ans.length} ký tự)${usedTarget.length ? ` và dùng đúng từ gợi ý: ${usedTarget.map((w) => w.hanzi).join(", ")}` : ""}. (Nhập Gemini API Key để AI sửa ngữ pháp chi tiết hơn!)`
+        : "Hãy trả lời bằng tiếng Trung (bấm mic để nói tiếng Trung nhé).",
+      better_zh: cur.sample || cur.zh,
+      better_py: cur.samplePy || cur.py || "",
+      better_vi: cur.sampleVi || cur.vi || "",
+      mistakes: hasCjk ? "Đã kiểm tra cơ bản (thêm API Key để AI chấm sâu)" : "Chưa có chữ Hán",
+    };
+  }
+
+  const sc = Number(result.score || 0);
+  if (sc < 50) box.classList.add("bad");
+  else if (sc < 78) box.classList.add("warn");
+
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+      <strong>Điểm phản xạ: ${sc}/100</strong>
+      <button class="btn-secondary btn-sm" id="ai-speak-better-btn">🔊 Nghe câu mẫu chuẩn</button>
+    </div>
+    <div><strong>Nhận xét:</strong> ${escapeHtml(result.feedback)}</div>
+    <div class="mt-8"><strong>Lỗi cần lưu ý:</strong> ${escapeHtml(result.mistakes || "Không có")}</div>
+    <div class="mt-8"><strong>Gợi ý nói tự nhiên hơn:</strong>
+      <div class="hanzi" style="font-size:1.35rem;font-weight:700;color:var(--crimson)">${escapeHtml(result.better_zh)}</div>
+      <div class="muted small">${escapeHtml(result.better_py)} — ${escapeHtml(result.better_vi)}</div>
+    </div>
+  `;
+  $("ai-speak-better-btn")?.addEventListener("click", () => speakChinese(result.better_zh, 0.85));
+
+  state.aiHistory.unshift({ q: cur.zh, a: ans, score: sc, better: result.better_zh });
+  renderAIHistory();
+}
+
+function renderAIHistory() {
+  const el = $("ai-history-list");
+  if (!state.aiHistory.length) {
+    el.innerHTML = `<div class="muted small">Hãy bấm "Tạo câu mới" và trả lời bằng giọng nói để bắt đầu luyện phản xạ!</div>`;
+    return;
+  }
+  el.innerHTML = state.aiHistory.slice(0, 12).map((h) => `
+    <div class="ai-history-item">
+      <div style="display:flex;justify-content:space-between">
+        <span class="hanzi"><strong>Hỏi:</strong> ${escapeHtml(h.q)}</span>
+        <span class="pill ${h.score >= 80 ? "pill-jade" : h.score >= 55 ? "pill-gold" : "pill-crimson"}">${h.score}/100</span>
+      </div>
+      <div class="hanzi mt-8"><strong>Bạn nói:</strong> ${escapeHtml(h.a)}</div>
+      <div class="muted small">Gợi ý: <span class="hanzi">${escapeHtml(h.better)}</span></div>
+    </div>
+  `).join("");
+}
+
+// ── Pronunciation Trainer & Character-Level Grader ───────────────────────────
+function cleanZhChars(str) {
+  return String(str || "").replace(/[^\u4e00-\u9fff0-9]/g, "").split("");
+}
+
+function setPronTarget(text, pinyin = "", meaning = "") {
+  const clean = String(text || "").trim().split("/")[0].trim();
+  state.pronTarget = clean;
+  if ($("pron-input")) $("pron-input").value = clean;
+  const known = state.wordDictMap.get(clean);
+  state.pronMeta = {
+    pinyin: pinyin || (known && known.pinyin) || "",
+    meaning: meaning || (known && known.meaning) || "",
+  };
+  $("pron-result-box")?.classList.add("hidden");
+  $("pron-ai-tip-box")?.classList.add("hidden");
+  renderPronDisplay();
+}
+
+function renderPronDisplay() {
+  if (!$("pron-target-zh")) return;
+  $("pron-target-zh").textContent = state.pronTarget || "你好";
+  const showPy = $("pron-show-pinyin")?.checked ?? true;
+  $("pron-target-py").textContent = showPy ? (state.pronMeta.pinyin || "") : "";
+  $("pron-target-vi").textContent = state.pronMeta.meaning || "";
+}
+
+async function pickRandomPronWord() {
+  const lesson = ($("pron-lesson") && $("pron-lesson").value) || "all";
+  const pool = await api(`/api/words?${new URLSearchParams({ lesson }).toString()}`);
+  if (!pool.length) return toast("Chưa có từ vựng.", "error");
+  const w = shuffle(pool)[0];
+  setPronTarget(w.hanzi, w.pinyin, w.meaning);
+  speakChinese(w.hanzi, 0.9);
+}
+
+async function pickRandomPronPhrase() {
+  const phrases = await api("/api/phrases");
+  if (!phrases.length) return pickRandomPronWord();
+  const p = shuffle(phrases)[0];
+  setPronTarget(p.hanzi, p.pinyin, p.meaning);
+  speakChinese(p.hanzi, 0.9);
+}
+
+function isNearMatchChar(a, b) {
+  const wa = state.wordDictMap.get(a);
+  const wb = state.wordDictMap.get(b);
+  if (wa && wb && wa.pinyin_plain && wb.pinyin_plain && wa.pinyin_plain === wb.pinyin_plain) return true;
+  // Common Chinese homophones in speech recognition
+  const groups = ["的得地", "他她它", "在再", "哪那", "做作", "两俩", "只支", "是事", "已以", "几己"];
+  return groups.some((g) => g.includes(a) && g.includes(b));
+}
+
+function alignPronChars(targetChars, spokenChars) {
+  const m = targetChars.length, n = spokenChars.length;
+  const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const a = targetChars[i - 1], b = spokenChars[j - 1];
+      const cost = a === b ? 0 : isNearMatchChar(a, b) ? 0.4 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j - 1] + cost, dp[i - 1][j] + 1, dp[i][j - 1] + 1);
+    }
+  }
+  const ops = [];
+  let i = m, j = n;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0) {
+      const a = targetChars[i - 1], b = spokenChars[j - 1];
+      const cost = a === b ? 0 : isNearMatchChar(a, b) ? 0.4 : 1;
+      if (Math.abs(dp[i][j] - (dp[i - 1][j - 1] + cost)) < 1e-6) {
+        ops.push({ type: a === b ? "ok" : isNearMatchChar(a, b) ? "near" : "bad", expected: a, heard: b });
+        i--; j--; continue;
+      }
+    }
+    if (i > 0 && Math.abs(dp[i][j] - (dp[i - 1][j] + 1)) < 1e-6) {
+      ops.push({ type: "bad", expected: targetChars[i - 1], heard: "(thiếu)" });
+      i--;
+    } else {
+      ops.push({ type: "extra", expected: "", heard: spokenChars[j - 1] });
+      j--;
+    }
+  }
+  return ops.reverse();
+}
+
+function gradePronunciation(alternatives) {
+  const targetChars = cleanZhChars(state.pronTarget);
+  if (!targetChars.length) return toast("Câu mẫu chưa có chữ Hán để chấm.", "error");
+
+  // Pick the recognition alternative closest to the target
+  let best = null;
+  alternatives.forEach((alt) => {
+    const spChars = cleanZhChars(alt);
+    const ops = alignPronChars(targetChars, spChars);
+    let ok = 0, near = 0, bad = 0, extra = 0;
+    ops.forEach((o) => {
+      if (o.type === "ok") ok++;
+      else if (o.type === "near") near++;
+      else if (o.type === "bad") bad++;
+      else extra++;
+    });
+    const rawScore = ((ok + near * 0.65) / targetChars.length) * 100 - extra * 4;
+    const score = Math.max(0, Math.min(100, Math.round(rawScore)));
+    if (!best || score > best.score) {
+      best = { heard: alt, ops, ok, near, bad, extra, score };
+    }
+  });
+
+  state.pronLastResult = best;
+  $("pron-result-box").classList.remove("hidden");
+  $("pron-ai-tip-box").classList.add("hidden");
+
+  const ring = $("pron-score-ring");
+  ring.classList.remove("mid", "low");
+  if (best.score < 60) ring.classList.add("low");
+  else if (best.score < 85) ring.classList.add("mid");
+  $("pron-score-val").textContent = `${best.score}%`;
+  $("pron-score-title").textContent =
+    best.score >= 90 ? "🌟 Phát âm xuất sắc!" :
+    best.score >= 75 ? "👍 Rất tốt! Chỉ cần chỉnh nhẹ vài chữ." :
+    best.score >= 50 ? "💪 Khá ổn, xem các chữ đỏ để đọc lại nhé." :
+    "🔁 Hãy nghe mẫu chậm rồi thử đọc lại từng chữ!";
+  $("pron-score-counts").textContent = `Đúng: ${best.ok} • Gần đúng: ${best.near} • Sai/thiếu: ${best.bad}${best.extra ? ` • Thừa: ${best.extra}` : ""}`;
+  $("pron-heard-text").textContent = best.heard;
+
+  $("pron-tiles").innerHTML = best.ops.map((o) => {
+    const cls = `pron-tile ${o.type}`;
+    const ch = o.type === "extra" ? `+${o.heard}` : o.expected;
+    const sub = o.type === "ok" ? "✓ đúng" : o.type === "near" ? `≈ ${o.heard}` : o.type === "bad" ? `✗ ${o.heard}` : "thừa";
+    return `<button type="button" class="${cls}" data-say="${escapeHtml(o.expected || o.heard)}" title="Bấm để nghe phát âm chữ này">
+      <span class="pt-char">${escapeHtml(ch)}</span>
+      <span class="pt-sub">${escapeHtml(sub)}</span>
+    </button>`;
+  }).join("");
+  document.querySelectorAll(".pron-tile").forEach((b) =>
+    b.addEventListener("click", () => speakChinese(b.dataset.say, 0.65))
+  );
+
+  const wrongChars = best.ops.filter((o) => o.type === "bad" || o.type === "near");
+  const fixBox = $("pron-wrong-fix");
+  if (wrongChars.length) {
+    fixBox.classList.remove("hidden");
+    $("pron-wrong-chips").innerHTML = wrongChars.map((w) => `
+      <button type="button" class="wrong-fix-btn" data-say="${escapeHtml(w.expected)}">
+        🔊 <span class="hanzi">${escapeHtml(w.expected)}</span>
+        <span class="small">(bạn đọc: ${escapeHtml(w.heard)})</span>
+      </button>
+    `).join("");
+    document.querySelectorAll(".wrong-fix-btn").forEach((b) =>
+      b.addEventListener("click", () => speakChinese(b.dataset.say, 0.58))
+    );
+  } else {
+    fixBox.classList.add("hidden");
+  }
+
+  state.pronHistory.unshift({ target: state.pronTarget, heard: best.heard, score: best.score });
+  const avg = Math.round(state.pronHistory.reduce((s, x) => s + x.score, 0) / state.pronHistory.length);
+  $("pron-avg-label").textContent = `Trung bình: ${avg}% (${state.pronHistory.length} lượt)`;
+  $("pron-history-list").innerHTML = state.pronHistory.slice(0, 10).map((h) => `
+    <div class="ai-history-item" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <div>
+        <div class="hanzi"><strong>Mẫu:</strong> ${escapeHtml(h.target)}</div>
+        <div class="muted small">Mic nghe: <span class="hanzi">${escapeHtml(h.heard)}</span></div>
+      </div>
+      <span class="pill ${h.score >= 85 ? "pill-jade" : h.score >= 60 ? "pill-gold" : "pill-crimson"}">${h.score}%</span>
+    </div>
+  `).join("");
+}
+
+async function askAIPronunciationTip() {
+  if (!state.pronLastResult) return;
+  const tipBox = $("pron-ai-tip-box");
+  tipBox.classList.remove("hidden");
+  tipBox.innerHTML = "⏳ Đang nhờ AI phân tích lỗi phát âm...";
+  const wrongStr = state.pronLastResult.ops
+    .filter((o) => o.type === "bad" || o.type === "near")
+    .map((o) => `Chữ "${o.expected}" bị nghe thành "${o.heard}"`)
+    .join("; ") || "Đọc đúng gần hết, chỉ cần luyện thêm ngữ điệu tự nhiên.";
+  try {
+    const prompt = `Bạn là giáo viên phát âm tiếng Trung cho người Việt.
+Câu mẫu: ${state.pronTarget}
+Mic nghe được: ${state.pronLastResult.heard}
+Chi tiết lỗi: ${wrongStr}
+Hãy hướng dẫn ngắn gọn, thực tế cách sửa thanh điệu / thanh mẫu / vận mẫu bằng tiếng Việt. Trả về JSON:
+{"tips": "Hướng dẫn chi tiết dễ hiểu (tối đa 5 dòng)"}`;
+    const res = await callGeminiJSON(prompt);
+    tipBox.innerHTML = `<strong>✨ Hướng dẫn sửa phát âm từ AI:</strong><div class="mt-8" style="white-space:pre-line">${escapeHtml(res.tips || "")}</div>`;
+  } catch (e) {
+    tipBox.innerHTML = e.message === "NO_KEY"
+      ? "ℹ️ Hãy vào tab <strong>Phản xạ AI → Cài API Key</strong> để dán Gemini API Key miễn phí trước khi dùng AI hướng dẫn khẩu hình."
+      : `Không lấy được gợi ý AI: ${escapeHtml(e.message)}`;
+  }
 }
 
 (async function boot() {

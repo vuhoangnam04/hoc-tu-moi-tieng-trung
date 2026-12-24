@@ -20,7 +20,7 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
-from src import db, importers, tts
+from src import classifier, db, importers, tts
 
 APP_DIR = Path(__file__).resolve().parent
 IMPORT_FOLDER = APP_DIR / "import_folder"
@@ -226,6 +226,19 @@ def api_import_preview_text():
             words, phrases = importers.parse_with_gemini(text, default_lesson=default_lesson)
         else:
             words, phrases = importers.parse_free_text(text, default_lesson=default_lesson)
+        words, pos_summary = classifier.enrich_words(words)
+        existing_ph_hz = {str(p.get("hanzi", "")).strip() for p in phrases}
+        for w in words:
+            if classifier.is_phrase_pos(w.get("pos", "")) and w["hanzi"] not in existing_ph_hz:
+                phrases.append(
+                    {
+                        "category": classifier.phrase_category_for(w["pos"]),
+                        "hanzi": w["hanzi"],
+                        "pinyin": w.get("pinyin", ""),
+                        "meaning": w.get("meaning", ""),
+                    }
+                )
+                existing_ph_hz.add(w["hanzi"])
         annotated = _annotate_duplicates(words, dedup_mode=dedup_mode)
         return jsonify(
             {
@@ -233,6 +246,7 @@ def api_import_preview_text():
                 "file_hash": importers.compute_bytes_hash(text.encode("utf-8")),
                 "words": annotated["words"],
                 "phrases": phrases,
+                "pos_summary": pos_summary,
                 "new_count": annotated["new_count"],
                 "dup_count": annotated["dup_count"],
                 "used_ai": use_ai,
@@ -333,6 +347,46 @@ def api_import_folder_scan():
             "files": results,
         }
     )
+
+
+@app.post("/api/words/reclassify")
+def api_reclassify_words():
+    return jsonify(db.reclassify_all_words())
+
+
+@app.post("/api/ai/reflex")
+def api_ai_reflex():
+    """Proxy Gemini AI call for local Flask mode (sentence generation, grading, pronunciation tips)."""
+    import json
+    import re
+    data = request.get_json(force=True) or {}
+    api_key = str(data.get("api_key", "")).strip() or importers._load_gemini_key()
+    if not api_key:
+        return jsonify({"error": "Chưa cấu hình GEMINI_API_KEY."}), 400
+    prompt = str(data.get("prompt", "")).strip()
+    if not prompt:
+        return jsonify({"error": "Thiếu nội dung prompt."}), 400
+
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=api_key)
+    models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
+    last_err = None
+    for m in models:
+        try:
+            resp = client.models.generate_content(
+                model=m,
+                contents=prompt,
+                config=types.GenerateContentConfig(temperature=0.5, response_mime_type="application/json"),
+            )
+            txt = (resp.text or "").strip()
+            txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt, flags=re.IGNORECASE)
+            return jsonify(json.loads(txt))
+        except Exception as e:
+            last_err = e
+            continue
+    return jsonify({"error": f"Không gọi được Gemini AI: {last_err}"}), 502
 
 
 # ── Export Backup ────────────────────────────────────────────────────────────

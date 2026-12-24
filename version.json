@@ -1,12 +1,13 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "released_at": "2026-12-24",
   "notes": [
-    "Thêm hệ thống tự động thông báo & cập nhật 1 chạm ngay trong ứng dụng",
-    "Tự động gộp từ mới mà vẫn giữ nguyên 100% tiến độ học SM-2",
-    "Hỗ trợ cài đặt PWA trên điện thoại (iOS/Android) và máy tính (Windows/Mac)"
+    "Bỏ pinyin ở phần trắc nghiệm",
+    "Thêm luyện phản xạ AI đặt câu & trả lời bằng giọng nói",
+    "Tự động phân loại danh từ, động từ, trợ từ, lượng từ, cụm danh từ/cụm động từ khi nhập file",
+    "Thêm luyện phát âm có loa nghe mẫu, mic đọc lại & chấm điểm sai/đúng từng chữ"
   ],
-  "update_url": "",
+  "update_url": "https://vuhoangnam04.github.io/hoc-tu-moi-tieng-trung",
   "download_file": "HocTuMoiTiengTrung.html",
   "vocab_count": 245
 }

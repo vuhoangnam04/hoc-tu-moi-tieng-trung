@@ -46,6 +46,14 @@
           <span class="nav-icon">⌨️</span>
           <span>Nghe &amp; Gõ</span>
         </button>
+        <button class="nav-item" data-view="ai_reflex">
+          <span class="nav-icon">🗣️</span>
+          <span>Phản xạ AI</span>
+        </button>
+        <button class="nav-item" data-view="pronunciation">
+          <span class="nav-icon">🎤</span>
+          <span>Luyện phát âm</span>
+        </button>
         <button class="nav-item" data-view="vocab">
           <span class="nav-icon">📚</span>
           <span>Kho từ vựng</span>
@@ -64,7 +72,7 @@
       <div class="sidebar-footer">
         <button class="btn-ghost btn-sm full-w" id="btn-check-update">🔄 Kiểm tra cập nhật</button>
         <button class="btn-ghost btn-sm full-w" id="btn-theme">🌙 Chế độ tối</button>
-        <div class="mini-note" id="app-version-label">Phiên bản v1.1.0 • SQLite</div>
+        <div class="mini-note" id="app-version-label">Phiên bản v1.2.0 • SQLite</div>
       </div>
     </aside>
 
@@ -93,7 +101,7 @@
         </div>
         <div class="topbar-actions">
           <button class="btn-ghost btn-sm" id="topbar-update-btn" title="Kiểm tra phiên bản mới">
-            <span id="topbar-version-badge">v1.1.0</span>
+            <span id="topbar-version-badge">v1.2.0</span>
           </button>
           <button class="btn-secondary btn-sm" id="quick-scan-btn" title="Quét thư mục import_folder để tự thêm file mới">
             🔄 Quét file mới
@@ -304,7 +312,6 @@
           <div class="quiz-prompt">
             <div class="quiz-sub-label" id="quiz-label">Chọn nghĩa đúng cho từ sau:</div>
             <div class="quiz-question" id="quiz-question">你好</div>
-            <div class="quiz-pinyin" id="quiz-pinyin">nǐhǎo</div>
             <button class="btn-secondary btn-sm" id="quiz-audio-btn">🔊 Nghe phát âm</button>
           </div>
           <div class="quiz-options" id="quiz-options"></div>
@@ -360,11 +367,166 @@
         </div>
       </section>
 
+      <!-- VIEW: AI REFLEX PRACTICE -->
+      <section class="view" id="view-ai_reflex">
+        <div class="controls-bar">
+          <select id="ai-lesson"></select>
+          <select id="ai-mode">
+            <option value="qa">AI hỏi → Trả lời phản xạ</option>
+            <option value="sentence">AI cho từ → Tự đặt câu</option>
+            <option value="roleplay">Tình huống giao tiếp thực tế</option>
+          </select>
+          <select id="ai-level">
+            <option value="HSK 1">Trình độ HSK 1</option>
+            <option value="HSK 2">Trình độ HSK 2</option>
+            <option value="HSK 3">Trình độ HSK 3</option>
+          </select>
+          <button class="btn-primary btn-sm" id="ai-new-prompt-btn">✨ Tạo câu mới</button>
+          <button class="btn-secondary btn-sm" id="ai-toggle-key-btn">🔑 Cài API Key</button>
+        </div>
+
+        <div class="panel hidden" id="ai-key-panel">
+          <div class="panel-header">
+            <h3>🔑 Cấu hình Gemini API Key (chỉ lưu trên trình duyệt của bạn)</h3>
+            <span class="pill pill-jade" id="ai-key-status">Chưa nhập key</span>
+          </div>
+          <p class="muted small">
+            Lấy key miễn phí tại <strong>aistudio.google.com/app/apikey</strong>. Key chỉ lưu cục bộ trên máy bạn (<code>localStorage</code>), không bao giờ gửi lên GitHub.
+            Nếu chưa có key, app vẫn tự tạo câu hỏi phản xạ mẫu từ kho từ vựng của bạn!
+          </p>
+          <div class="type-form">
+            <input type="text" id="ai-key-input" placeholder="Dán GEMINI_API_KEY (AIza...) vào đây" autocomplete="off" />
+            <button class="btn-primary btn-sm" id="ai-save-key-btn">Lưu key</button>
+            <button class="btn-ghost btn-sm" id="ai-clear-key-btn">Xóa</button>
+          </div>
+        </div>
+
+        <div class="panel quiz-panel">
+          <div class="ai-target-row" id="ai-target-words"></div>
+
+          <div class="ai-prompt-card">
+            <div class="quiz-sub-label" id="ai-prompt-role">AI đặt câu hỏi cho bạn:</div>
+            <div class="ai-prompt-zh" id="ai-prompt-zh">你好！你今天忙吗？</div>
+            <div class="ai-prompt-py hidden" id="ai-prompt-py">Nǐ hǎo! Nǐ jīntiān máng ma?</div>
+            <div class="ai-prompt-vi hidden" id="ai-prompt-vi">Xin chào! Hôm nay bạn có bận không?</div>
+            <div class="btn-row mt-8" style="justify-content:center">
+              <button class="btn-secondary btn-sm" id="ai-listen-btn">🔊 Nghe</button>
+              <button class="btn-secondary btn-sm" id="ai-listen-slow-btn">🐢 Nghe chậm</button>
+              <button class="btn-ghost btn-sm" id="ai-toggle-hint-btn">👁 Hiện Pinyin &amp; nghĩa</button>
+            </div>
+          </div>
+
+          <div class="mic-stage">
+            <button type="button" class="mic-btn" id="ai-mic-btn">
+              <span class="mic-icon">🎤</span>
+              <span id="ai-mic-label">Bấm để nói tiếng Trung</span>
+            </button>
+            <div class="mic-status muted small" id="ai-mic-status">Hỗ trợ Chrome, Edge &amp; Safari (cần cho phép quyền micro)</div>
+          </div>
+
+          <form id="ai-answer-form" class="type-form">
+            <input type="text" id="ai-answer-input" placeholder="Câu bạn vừa nói sẽ hiện ở đây (hoặc tự gõ câu trả lời)..." autocomplete="off" />
+            <button type="submit" class="btn-primary" id="ai-grade-btn">Chấm phản xạ</button>
+          </form>
+
+          <div class="ai-feedback-box hidden" id="ai-feedback-box"></div>
+        </div>
+
+        <div class="panel quiz-panel">
+          <div class="panel-header">
+            <h3>Lịch sử luyện phản xạ phiên này</h3>
+            <button class="btn-ghost btn-sm" id="ai-clear-history">Xóa</button>
+          </div>
+          <div id="ai-history-list" class="stack-list">
+            <div class="muted small">Hãy bấm "Tạo câu mới" và trả lời bằng giọng nói để bắt đầu luyện phản xạ!</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: PRONUNCIATION TRAINER -->
+      <section class="view" id="view-pronunciation">
+        <div class="controls-bar">
+          <select id="pron-lesson"></select>
+          <button class="btn-secondary btn-sm" id="pron-random-word-btn">🎲 Từ ngẫu nhiên</button>
+          <button class="btn-secondary btn-sm" id="pron-random-phrase-btn">💬 Cụm từ ngẫu nhiên</button>
+          <label class="toggle-chip">
+            <input type="checkbox" id="pron-show-pinyin" checked />
+            <span>Hiện Pinyin</span>
+          </label>
+        </div>
+
+        <div class="panel quiz-panel">
+          <label class="field-label">Nhập hoặc dán bất kỳ từ / câu tiếng Trung nào bạn muốn luyện đọc:</label>
+          <div class="type-form" style="max-width:100%; margin-bottom:16px">
+            <input type="text" id="pron-input" placeholder="VD: 你好，我很高兴认识你！" value="你好，我很高兴认识你！" />
+            <button class="btn-secondary btn-sm" id="pron-set-btn">Chọn câu này</button>
+          </div>
+
+          <div class="pron-display-card">
+            <div class="pron-target-zh" id="pron-target-zh">你好，我很高兴认识你！</div>
+            <div class="fc-pinyin" id="pron-target-py"></div>
+            <div class="muted" id="pron-target-vi"></div>
+            <div class="btn-row mt-8" style="justify-content:center">
+              <button class="btn-secondary btn-sm" id="pron-listen-btn">🔊 Nghe mẫu</button>
+              <button class="btn-secondary btn-sm" id="pron-listen-slow-btn">🐢 Nghe chậm</button>
+            </div>
+          </div>
+
+          <div class="mic-stage">
+            <button type="button" class="mic-btn" id="pron-mic-btn">
+              <span class="mic-icon">🎤</span>
+              <span id="pron-mic-label">Bấm để đọc &amp; chấm điểm</span>
+            </button>
+            <div class="mic-status muted small" id="pron-mic-status">Đọc rõ từng chữ tiếng Trung sau khi bấm mic</div>
+          </div>
+
+          <div class="pron-result-box hidden" id="pron-result-box">
+            <div class="pron-score-header">
+              <div class="pron-score-ring" id="pron-score-ring">
+                <span id="pron-score-val">0%</span>
+              </div>
+              <div class="pron-score-meta">
+                <h3 id="pron-score-title">Kết quả chấm phát âm</h3>
+                <div id="pron-score-counts" class="muted small"></div>
+                <div class="small mt-8"><strong>Mic nghe được:</strong> <span id="pron-heard-text" class="hanzi"></span></div>
+              </div>
+            </div>
+
+            <div class="pron-tiles-label small muted">Chi tiết từng chữ (bấm vào chữ sai để nghe mẫu lại):</div>
+            <div class="pron-tiles" id="pron-tiles"></div>
+
+            <div class="pron-wrong-fix hidden" id="pron-wrong-fix">
+              <div class="small"><strong>Từ cần sửa lại:</strong></div>
+              <div class="pron-wrong-chips" id="pron-wrong-chips"></div>
+            </div>
+
+            <div class="btn-row mt-8">
+              <button class="btn-secondary btn-sm" id="pron-ai-tip-btn">✨ Nhờ AI hướng dẫn sửa khẩu hình &amp; thanh điệu</button>
+              <button class="btn-primary btn-sm" id="pron-retry-btn">🔁 Đọc lại câu này</button>
+            </div>
+            <div class="ai-tip-box hidden" id="pron-ai-tip-box"></div>
+          </div>
+        </div>
+
+        <div class="panel quiz-panel">
+          <div class="panel-header">
+            <h3>Lịch sử điểm phát âm</h3>
+            <span class="muted small" id="pron-avg-label">Trung bình: —</span>
+          </div>
+          <div id="pron-history-list" class="stack-list">
+            <div class="muted small">Chưa có lượt đọc nào.</div>
+          </div>
+        </div>
+      </section>
+
       <!-- VIEW: VOCABULARY MANAGER -->
       <section class="view" id="view-vocab">
         <div class="controls-bar">
           <input type="text" id="vocab-search" class="search-input" placeholder="🔍 Tìm Hán tự, Pinyin (có/không dấu) hoặc nghĩa..." />
           <select id="vocab-lesson"></select>
+          <select id="vocab-pos">
+            <option value="all">Tất cả loại từ / nhóm</option>
+          </select>
           <select id="vocab-status">
             <option value="all">Tất cả trạng thái</option>
             <option value="new">Mới</option>
@@ -380,6 +542,7 @@
             <input type="checkbox" id="vocab-fav-only" />
             <span>⭐ Sao</span>
           </label>
+          <button class="btn-secondary btn-sm" id="btn-reclassify-all" title="Tự nhận diện lại danh từ, động từ, trợ từ, lượng từ, cụm từ...">🏷️ Tự phân loại</button>
           <button class="btn-primary btn-sm" id="btn-add-word">＋ Thêm 1 từ</button>
           <a class="btn-secondary btn-sm" href="/api/export/csv">⬇ Xuất CSV</a>
         </div>
@@ -420,6 +583,9 @@
         <div class="subtab-pane active" id="subtab-phrases">
           <div class="controls-bar">
             <input type="text" id="phrase-search" class="search-input" placeholder="🔍 Tìm cụm từ..." />
+            <select id="phrase-category">
+              <option value="all">Tất cả nhóm cụm từ</option>
+            </select>
           </div>
           <div class="cards-grid" id="phrases-grid"></div>
         </div>
@@ -507,6 +673,7 @@
             <div>
               <h2>Xem trước kết quả bóc tách</h2>
               <p class="muted small" id="preview-summary"></p>
+              <div class="pos-summary-row" id="preview-pos-summary"></div>
             </div>
             <div class="btn-row">
               <button class="btn-ghost btn-sm" id="btn-cancel-preview">Hủy</button>

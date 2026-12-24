@@ -11,6 +11,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from src import classifier
+
 SUPPORTED_EXTENSIONS = {".pdf", ".xlsx", ".xlsm", ".csv", ".tsv", ".docx", ".txt", ".md", ".json"}
 
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
@@ -518,17 +520,21 @@ def parse_with_gemini(raw_text: str, default_lesson: str = "Từ mới AI") -> t
     from google.genai import types
 
     client = genai.Client(api_key=api_key)
-    prompt = f"""Hãy trích xuất TOÀN BỘ từ vựng và cụm từ tiếng Trung từ nội dung tài liệu sau đây và trả về JSON thuần đúng định dạng:
+    prompt = f"""Hãy trích xuất TOÀN BỘ từ vựng, cụm từ và tự động PHÂN LOẠI ĐÚNG LOẠI TỪ tiếng Trung từ nội dung tài liệu sau đây và trả về JSON thuần đúng định dạng:
 {{
   "vocab": [
     {{"hanzi": "你好", "pinyin": "nǐhǎo", "pos": "cụm từ", "meaning": "xin chào", "lesson": "{default_lesson}", "notes": "", "is_extended": false}}
   ],
   "phrases": [
-    {{"category": "Cụm từ", "hanzi": "大家好", "pinyin": "dàjiā hǎo", "meaning": "Chào mọi người"}}
+    {{"category": "Cụm động từ", "hanzi": "喝咖啡", "pinyin": "hē kāfēi", "meaning": "uống cà phê"}}
   ]
 }}
+Quy tắc phân loại trường "pos" (chỉ dùng đúng các nhãn tiếng Việt sau):
+- Từ đơn: "danh từ", "động từ", "động-tân", "tính từ", "đại từ", "phó từ", "trợ từ", "trợ đt", "lượng từ", "giới từ", "liên từ", "số từ", "phương vị", "thán từ", "hậu tố", "tên riêng"
+- Cụm từ: "cụm danh từ", "cụm động từ", "cụm tính từ", "cụm từ"
 Lưu ý:
 - Giữ nguyên đầy đủ dấu thanh điệu pinyin (nǐ, hǎo, zhōng...).
+- Nếu là cụm danh từ/cụm động từ/cụm tính từ/cụm giao tiếp thì đưa cả vào "phrases" với "category" tương ứng ("Cụm danh từ", "Cụm động từ", "Cụm tính từ", "Cụm từ giao tiếp").
 - Nếu có tên bài học như "Bài 9: ..." thì điền vào trường "lesson".
 - Nếu có "Từ mở rộng / bổ sung" thì đặt "is_extended": true.
 - Chỉ trả về JSON hợp lệ, không giải thích thêm.
@@ -609,11 +615,27 @@ def parse_file_bytes(
     else:
         raise ValueError(f"Định dạng '{ext}' chưa được hỗ trợ. Hỗ trợ: PDF, Excel (.xlsx), CSV, TSV, Word (.docx), TXT, MD, JSON.")
 
+    # Auto-classify POS / phrase types and route detected phrases into phrases list
+    words, pos_summary = classifier.enrich_words(words)
+    existing_ph_hz = {str(p.get("hanzi", "")).strip() for p in phrases}
+    for w in words:
+        if classifier.is_phrase_pos(w.get("pos", "")) and w["hanzi"] not in existing_ph_hz:
+            phrases.append(
+                {
+                    "category": classifier.phrase_category_for(w["pos"]),
+                    "hanzi": w["hanzi"],
+                    "pinyin": w.get("pinyin", ""),
+                    "meaning": w.get("meaning", ""),
+                }
+            )
+            existing_ph_hz.add(w["hanzi"])
+
     return {
         "filename": filename,
         "file_hash": file_hash,
         "words": words,
         "phrases": phrases,
+        "pos_summary": pos_summary,
         "used_ai": bool(use_ai),
         "raw_preview": raw_text[:600] if raw_text else "",
     }
