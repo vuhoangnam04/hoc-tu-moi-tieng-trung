@@ -1,4 +1,4 @@
-const CACHE_VERSION = "v1.2.1";
+const CACHE_VERSION = "v1.2.3";
 const CACHE_NAME = `chinese-vocab-studio-${CACHE_VERSION}`;
 const PRECACHE = [
   "./",

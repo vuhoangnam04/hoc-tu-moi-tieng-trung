@@ -1,9 +1,9 @@
 {
-  "version": "1.2.1",
+  "version": "1.2.3",
   "released_at": "2026-12-24",
   "notes": [
-    "Sửa hiển thị trạng thái Online / Offline tự động theo kết nối mạng thực tế",
-    "Tự cập nhật trạng thái ngay khi bật hoặc tắt Wi-Fi / 4G"
+    "Chấm điểm Phản xạ AI chặt chẽ & chính xác hơn (không còn chấm đúng khi chỉ nói 1 chữ '你'/'我' hoặc lặp lại câu hỏi)",
+    "Bao gồm bản sửa lỗi TDZ & tự hiện Pinyin + nghĩa ở Luyện phát âm"
   ],
   "update_url": "https://vuhoangnam04.github.io/hoc-tu-moi-tieng-trung",
   "download_file": "HocTuMoiTiengTrung.html",

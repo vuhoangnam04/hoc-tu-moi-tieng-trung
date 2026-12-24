@@ -512,22 +512,6 @@ STANDALONE_ADAPTER_JS = r"""
 
     // Auto-merge new words from embedded seed without losing progress
     mergePackIntoStore(store, seed, "Cập nhật từ phiên bản app mới");
-    // Upgrade legacy abbreviated/blank POS labels (e.g. "mở rộng", "dt / đt")
-    if (typeof classifyEntryJS === "function") {
-      let fixedPos = 0;
-      const existingPh = new Set(store.phrases.map((p) => p.hanzi));
-      store.words.forEach((w) => {
-        if (!w.pos || w.pos === "mở rộng" || w.pos === "dt / đt" || w.pos === "giới/đt") {
-          const np = classifyEntryJS(w.hanzi, w.meaning, w.pos, w.pinyin);
-          if (np !== w.pos) { w.pos = np; fixedPos++; }
-          if (isPhrasePosJS(np) && !existingPh.has(w.hanzi)) {
-            store.phrases.push({ id: store.phrases.length + 1, category: phraseCatJS(np), hanzi: w.hanzi, pinyin: w.pinyin || "", meaning: w.meaning });
-            existingPh.add(w.hanzi);
-          }
-        }
-      });
-      if (fixedPos > 0) saveStore(store);
-    }
     return store;
   }
 
@@ -807,6 +791,23 @@ STANDALONE_ADAPTER_JS = r"""
     });
     return { words: enriched, phrases, pos_summary };
   }
+
+  // Upgrade any legacy abbreviated/blank POS labels AFTER classifier constants are initialized (avoids TDZ!)
+  (function upgradeLegacyPOS() {
+    let fixedPos = 0;
+    const existingPh = new Set(DB.phrases.map((p) => p.hanzi));
+    DB.words.forEach((w) => {
+      if (!w.pos || w.pos === "mở rộng" || w.pos === "dt / đt" || w.pos === "giới/đt") {
+        const np = classifyEntryJS(w.hanzi, w.meaning, w.pos, w.pinyin);
+        if (np !== w.pos) { w.pos = np; fixedPos++; }
+        if (isPhrasePosJS(np) && !existingPh.has(w.hanzi)) {
+          DB.phrases.push({ id: DB.phrases.length + 1, category: phraseCatJS(np), hanzi: w.hanzi, pinyin: w.pinyin || "", meaning: w.meaning });
+          existingPh.add(w.hanzi);
+        }
+      }
+    });
+    if (fixedPos > 0) saveStore(DB);
+  })();
 
   function annotateDuplicates(words, dedupMode) {
     const enr = enrichWithPOS(words);

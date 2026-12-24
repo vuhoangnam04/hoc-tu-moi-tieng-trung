@@ -1349,14 +1349,14 @@ async function callGeminiJSON(prompt) {
 
 // ── AI Reflex Practice ───────────────────────────────────────────────────────
 const OFFLINE_REFLEX_TEMPLATES = [
-  { zh: "你好！你叫什么名字？", py: "Nǐ hǎo! Nǐ jiào shénme míngzi?", vi: "Xin chào! Bạn tên là gì?", sample: "你好！我叫小明。", samplePy: "Nǐ hǎo! Wǒ jiào Xiǎomíng.", sampleVi: "Xin chào! Tôi tên là Tiểu Minh." },
-  { zh: "你今天忙吗？", py: "Nǐ jīntiān máng ma?", vi: "Hôm nay bạn có bận không?", sample: "我今天不太忙。", samplePy: "Wǒ jīntiān bú tài máng.", sampleVi: "Hôm nay tôi không bận lắm." },
-  { zh: "你家有几口人？", py: "Nǐ jiā yǒu jǐ kǒu rén?", vi: "Nhà bạn có mấy người?", sample: "我家有四口人。", samplePy: "Wǒ jiā yǒu sì kǒu rén.", sampleVi: "Nhà tôi có 4 người." },
-  { zh: "你喜欢吃什么菜？", py: "Nǐ xǐhuan chī shénme cài?", vi: "Bạn thích ăn món gì?", sample: "我喜欢吃中国菜。", samplePy: "Wǒ xǐhuan chī Zhōngguó cài.", sampleVi: "Tôi thích ăn món Trung Quốc." },
-  { zh: "现在几点了？", py: "Xiànzài jǐ diǎn le?", vi: "Bây giờ là mấy giờ rồi?", sample: "现在晚上八点半。", samplePy: "Xiànzài wǎnshang bā diǎn bàn.", sampleVi: "Bây giờ là 8 giờ rưỡi tối." },
-  { zh: "你明天想去哪儿？", py: "Nǐ míngtiān xiǎng qù nǎr?", vi: "Ngày mai bạn muốn đi đâu?", sample: "我明天想去超市买东西。", samplePy: "Wǒ míngtiān xiǎng qù chāoshì mǎi dōngxi.", sampleVi: "Ngày mai tôi muốn đi siêu thị mua đồ." },
-  { zh: "你会做饭吗？", py: "Nǐ huì zuòfàn ma?", vi: "Bạn biết nấu cơm không?", sample: "我会做一点儿中国菜。", samplePy: "Wǒ huì zuò yìdiǎnr Zhōngguó cài.", sampleVi: "Tôi biết nấu một chút món Trung Quốc." },
-  { zh: "你在哪儿工作？", py: "Nǐ zài nǎr gōngzuò?", vi: "Bạn làm việc ở đâu?", sample: "我在医院工作。", samplePy: "Wǒ zài yīyuàn gōngzuò.", sampleVi: "Tôi làm việc ở bệnh viện." },
+  { zh: "你好！你叫什么名字？", py: "Nǐ hǎo! Nǐ jiào shénme míngzi?", vi: "Xin chào! Bạn tên là gì?", expect: ["叫", "我是", "名字", "我叫"], sample: "你好！我叫小明。", samplePy: "Nǐ hǎo! Wǒ jiào Xiǎomíng.", sampleVi: "Xin chào! Tôi tên là Tiểu Minh." },
+  { zh: "你今天忙吗？", py: "Nǐ jīntiān máng ma?", vi: "Hôm nay bạn có bận không?", expect: ["忙", "不忙", "不太忙", "很忙", "还好"], shortOk: ["忙"], sample: "我今天不太忙。", samplePy: "Wǒ jīntiān bú tài máng.", sampleVi: "Hôm nay tôi không bận lắm." },
+  { zh: "你家有几口人？", py: "Nǐ jiā yǒu jǐ kǒu rén?", vi: "Nhà bạn có mấy người?", expect: ["一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "口", "人"], sample: "我家有四口人。", samplePy: "Wǒ jiā yǒu sì kǒu rén.", sampleVi: "Nhà tôi có 4 người." },
+  { zh: "你喜欢吃什么菜？", py: "Nǐ xǐhuan chī shénme cài?", vi: "Bạn thích ăn món gì?", expect: ["喜欢", "吃", "菜", "饭", "面", "饺子", "包子", "肉", "鱼", "越南", "中国", "不"], sample: "我喜欢吃中国菜。", samplePy: "Wǒ xǐhuan chī Zhōngguó cài.", sampleVi: "Tôi thích ăn món Trung Quốc." },
+  { zh: "现在几点了？", py: "Xiànzài jǐ diǎn le?", vi: "Bây giờ là mấy giờ rồi?", expect: ["点", "半", "分", "一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "现在晚上八点半。", samplePy: "Xiànzài wǎnshang bā diǎn bàn.", sampleVi: "Bây giờ là 8 giờ rưỡi tối." },
+  { zh: "你明天想去哪儿？", py: "Nǐ míngtiān xiǎng qù nǎr?", vi: "Ngày mai bạn muốn đi đâu?", expect: ["去", "在", "家", "学校", "医院", "超市", "书店", "饭店", "公司", "电影院", "公园", "不想"], sample: "我明天想去超市买东西。", samplePy: "Wǒ míngtiān xiǎng qù chāoshì mǎi dōngxi.", sampleVi: "Ngày mai tôi muốn đi siêu thị mua đồ." },
+  { zh: "你会做饭吗？", py: "Nǐ huì zuòfàn ma?", vi: "Bạn biết nấu cơm không?", expect: ["会", "不会", "一点", "做饭", "做"], shortOk: ["会"], sample: "我会做一点儿中国菜。", samplePy: "Wǒ huì zuò yìdiǎnr Zhōngguó cài.", sampleVi: "Tôi biết nấu một chút món Trung Quốc." },
+  { zh: "你在哪儿工作？", py: "Nǐ zài nǎr gōngzuò?", vi: "Bạn làm việc ở đâu?", expect: ["在", "工作", "医院", "学校", "公司", "店", "书店", "家", "银行", "饭店", "不"], sample: "我在医院工作。", samplePy: "Wǒ zài yīyuàn gōngzuò.", sampleVi: "Tôi làm việc ở bệnh viện." },
 ];
 
 async function initAIReflexView() {
@@ -1434,6 +1434,123 @@ function pickOfflineReflex(mode, picked) {
   return shuffle(OFFLINE_REFLEX_TEMPLATES)[0];
 }
 
+function gradeOfflineReflex(cur, ans, targetWords, mode) {
+  const cjk = ans.replace(/[^\u4e00-\u9fff0-9]/g, "");
+  const qCjk = (cur.zh || "").replace(/[^\u4e00-\u9fff0-9]/g, "");
+  const baseSample = {
+    better_zh: cur.sample || cur.zh,
+    better_py: cur.samplePy || cur.py || "",
+    better_vi: cur.sampleVi || cur.vi || "",
+  };
+
+  // 1. No Chinese characters at all
+  if (!/[\u4e00-\u9fff]/.test(ans)) {
+    return {
+      score: 0,
+      feedback: "Bạn chưa trả lời bằng tiếng Trung. Hãy bấm mic và nói một câu tiếng Trung hoàn chỉnh.",
+      mistakes: "Không có chữ Hán trong câu trả lời.",
+      ...baseSample,
+    };
+  }
+
+  // 2. Echoing the question verbatim
+  if (qCjk && cjk === qCjk && mode !== "sentence") {
+    return {
+      score: 15,
+      feedback: "Bạn đang đọc lặp lại câu hỏi chứ chưa trả lời câu hỏi!",
+      mistakes: "Cần trả lời nội dung câu hỏi thay vì nhắc lại.",
+      ...baseSample,
+    };
+  }
+
+  // 3. Sentence-making mode requires target word + real sentence length
+  if (mode === "sentence") {
+    const used = targetWords.filter((w) => ans.includes(w.hanzi.split("/")[0]));
+    if (cjk.length < 4) {
+      return {
+        score: 15,
+        feedback: `Câu "${ans}" quá ngắn (chỉ có ${cjk.length} chữ). Để đặt câu hoàn chỉnh, hãy nói ít nhất 4 chữ trở lên!`,
+        mistakes: "Chưa thành một câu hoàn chỉnh (thiếu chủ ngữ/vị ngữ).",
+        ...baseSample,
+      };
+    }
+    if (!used.length) {
+      return {
+        score: 30,
+        feedback: `Câu của bạn chưa dùng từ gợi ý (${targetWords.map((w) => w.hanzi).join(", ")}). Hãy thử đặt lại nhé!`,
+        mistakes: "Thiếu từ vựng mục tiêu.",
+        ...baseSample,
+      };
+    }
+    return {
+      score: cjk.length >= 6 ? 82 : 70,
+      feedback: `Ổn! Bạn đã đặt câu có dùng từ gợi ý: ${used.map((w) => w.hanzi).join(", ")}. (Cài Gemini API Key để AI sửa ngữ pháp sâu hơn!)`,
+      mistakes: "Đã kiểm tra cơ bản (chưa bật AI chấm ngữ pháp).",
+      ...baseSample,
+    };
+  }
+
+  // 4. Too short (1-2 chars)
+  const lonePronouns = new Set(["你", "我", "他", "她", "它", "您", "这", "那", "好", "啊", "哦", "嗯", "的", "了", "吗", "呢", "是", "不"]);
+  const shortOk = cur.shortOk || [];
+  if (cjk.length <= 2) {
+    if (shortOk.some((k) => cjk.includes(k))) {
+      return {
+        score: 45,
+        feedback: `Bạn trả lời "${cjk}" có liên quan nhưng quá ngắn! Trong giao tiếp hãy trả lời cả câu đầy đủ như câu mẫu bên dưới.`,
+        mistakes: "Câu trả lời quá cụt (thiếu chủ ngữ / ngữ cảnh).",
+        ...baseSample,
+      };
+    }
+    if (cjk.length === 1 || lonePronouns.has(cjk)) {
+      return {
+        score: 10,
+        feedback: `Câu trả lời "${ans}" CHƯA ĐẠT — chỉ có ${cjk.length} chữ (${cjk}), chưa trả lời được câu hỏi "${cur.zh}".`,
+        mistakes: "Trả lời quá ngắn / thiếu hoàn toàn nội dung câu trả lời.",
+        ...baseSample,
+      };
+    }
+    return {
+      score: 25,
+      feedback: `Câu trả lời "${ans}" quá ngắn (chỉ ${cjk.length} chữ) nên chưa đủ ý cho câu hỏi "${cur.zh}".`,
+      mistakes: "Thiếu chủ ngữ hoặc ý trả lời chính.",
+      ...baseSample,
+    };
+  }
+
+  // 5. Relevance check using expected keywords for known templates
+  const expect = cur.expect || [];
+  if (expect.length) {
+    const matched = expect.filter((kw) => ans.includes(kw));
+    if (!matched.length) {
+      return {
+        score: 25,
+        feedback: `Câu "${ans}" có vẻ lạc đề, chưa trả lời đúng trọng tâm câu hỏi "${cur.vi}". Hãy xem câu mẫu bên dưới!`,
+        mistakes: "Không khớp từ khóa / nội dung câu hỏi.",
+        ...baseSample,
+      };
+    }
+    const sc = cjk.length >= 5 ? 85 : cjk.length >= 4 ? 75 : 62;
+    return {
+      score: sc,
+      feedback: sc >= 75
+        ? `Đúng trọng tâm câu hỏi! Bạn đã dùng đúng ý (${matched.slice(0, 3).join(", ")}). (Thêm Gemini API Key để AI sửa ngữ pháp chi tiết hơn!)`
+        : `Đúng hướng (${matched.slice(0, 2).join(", ")}) nhưng câu hơi ngắn — thử nói đầy đủ hơn như câu mẫu nhé.`,
+      mistakes: sc >= 75 ? "Không thấy lỗi cơ bản." : "Câu trả lời hơi ngắn.",
+      ...baseSample,
+    };
+  }
+
+  return {
+    score: cjk.length >= 5 ? 68 : 40,
+    feedback: cjk.length >= 5
+      ? "Đã thu được câu tiếng Trung đủ độ dài. Hãy nhập Gemini API Key (miễn phí) để AI chấm chính xác ngữ nghĩa và ngữ pháp!"
+      : "Câu hơi ngắn. Hãy trả lời đầy đủ cả chủ ngữ + động từ + tân ngữ nhé.",
+    mistakes: "Chế độ offline không kiểm tra sâu ngữ nghĩa (nên nhập Gemini API Key).",
+    ...baseSample,
+  };
+}
+
 async function gradeAIReflexAnswer(e) {
   e.preventDefault();
   const ans = $("ai-answer-input").value.trim();
@@ -1441,6 +1558,7 @@ async function gradeAIReflexAnswer(e) {
   const cur = state.aiCurrentPrompt;
   if (!cur) return;
 
+  const mode = ($("ai-mode") && $("ai-mode").value) || "qa";
   const box = $("ai-feedback-box");
   box.classList.remove("hidden", "warn", "bad");
   box.innerHTML = "⏳ Đang chấm điểm và phân tích câu của bạn...";
@@ -1450,18 +1568,25 @@ async function gradeAIReflexAnswer(e) {
   if (canUseAI) {
     try {
       const targetStr = state.aiTargetWords.map((w) => `${w.hanzi} (${w.meaning})`).join(", ");
-      const prompt = `Bạn là giáo viên tiếng Trung. Học viên đang luyện phản xạ.
+      const prompt = `Bạn là giáo viên tiếng Trung KHẮT KHE và trung thực. Học viên đang luyện phản xạ (${mode}).
 Câu hỏi/đề bài: ${cur.zh} (${cur.vi})
 Từ mục tiêu: ${targetStr}
 Câu trả lời của học viên: ${ans}
-Hãy chấm điểm (0-100) và nhận xét ngắn gọn, dễ hiểu bằng tiếng Việt. Trả về JSON:
+
+Quy tắc chấm điểm BẮT BUỘC:
+- Nếu học viên chỉ nói 1-2 chữ rời rạc không trả lời được câu hỏi (ví dụ chỉ nói "你", "我", "好"), nói lạc đề, hoặc lặp lại nguyên văn câu hỏi: CHẤM 0–20 ĐIỂM và ghi rõ lỗi chưa đạt!
+- Nếu chỉ trả lời từ khóa cụt (ví dụ "忙" hoặc "会"): CHẤM tối đa 40–50 điểm và nhắc nói cả câu đầy đủ.
+- Nếu trả lời đúng ý nhưng sai ngữ pháp/từ vựng: CHẤM 50–70 điểm và chỉ rõ chỗ sai.
+- Chỉ chấm 80–100 điểm khi câu trả lời đúng trọng tâm, đủ ý, tự nhiên và đúng ngữ pháp.
+
+Trả về JSON:
 {
   "score": 85,
-  "feedback": "Nhận xét cụ thể về ngữ pháp, từ vựng và độ tự nhiên",
+  "feedback": "Nhận xét cụ thể bằng tiếng Việt",
   "better_zh": "Câu trả lời tự nhiên/chuẩn hơn bằng tiếng Trung",
   "better_py": "Pinyin có dấu thanh của câu trên",
   "better_vi": "Nghĩa tiếng Việt",
-  "mistakes": "Ghi ngắn lỗi sai nếu có, hoặc 'Không có lỗi'"
+  "mistakes": "Ghi rõ lỗi sai, hoặc 'Không có lỗi'"
 }`;
       result = await callGeminiJSON(prompt);
     } catch {
@@ -1470,28 +1595,22 @@ Hãy chấm điểm (0-100) và nhận xét ngắn gọn, dễ hiểu bằng ti�
   }
 
   if (!result) {
-    const hasCjk = /[\u4e00-\u9fff]/.test(ans);
-    const usedTarget = state.aiTargetWords.filter((w) => ans.includes(w.hanzi.split("/")[0]));
-    const score = !hasCjk ? 25 : Math.min(95, 60 + ans.length * 3 + usedTarget.length * 10);
-    result = {
-      score,
-      feedback: hasCjk
-        ? `Tốt lắm! Bạn đã phản xạ bằng tiếng Trung (${ans.length} ký tự)${usedTarget.length ? ` và dùng đúng từ gợi ý: ${usedTarget.map((w) => w.hanzi).join(", ")}` : ""}. (Nhập Gemini API Key để AI sửa ngữ pháp chi tiết hơn!)`
-        : "Hãy trả lời bằng tiếng Trung (bấm mic để nói tiếng Trung nhé).",
-      better_zh: cur.sample || cur.zh,
-      better_py: cur.samplePy || cur.py || "",
-      better_vi: cur.sampleVi || cur.vi || "",
-      mistakes: hasCjk ? "Đã kiểm tra cơ bản (thêm API Key để AI chấm sâu)" : "Chưa có chữ Hán",
-    };
+    result = gradeOfflineReflex(cur, ans, state.aiTargetWords, mode);
   }
 
   const sc = Number(result.score || 0);
-  if (sc < 50) box.classList.add("bad");
-  else if (sc < 78) box.classList.add("warn");
+  let verdict = "✅ Đạt tốt!";
+  if (sc < 40) {
+    box.classList.add("bad");
+    verdict = "❌ Chưa đạt — hãy thử trả lời lại!";
+  } else if (sc < 70) {
+    box.classList.add("warn");
+    verdict = "⚠️ Tạm được — cần trả lời đầy đủ / đúng trọng tâm hơn";
+  }
 
   box.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-      <strong>Điểm phản xạ: ${sc}/100</strong>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+      <strong>${verdict} (${sc}/100)</strong>
       <button class="btn-secondary btn-sm" id="ai-speak-better-btn">🔊 Nghe câu mẫu chuẩn</button>
     </div>
     <div><strong>Nhận xét:</strong> ${escapeHtml(result.feedback)}</div>
@@ -1530,26 +1649,91 @@ function cleanZhChars(str) {
   return String(str || "").replace(/[^\u4e00-\u9fff0-9]/g, "").split("");
 }
 
+function autoLookupPinyinMeaning(text) {
+  const clean = String(text || "").trim();
+  const direct = state.wordDictMap.get(clean);
+  if (direct) return { pinyin: direct.pinyin || "", meaning: direct.meaning || "" };
+
+  // Greedy longest-match segmentation using the user's vocabulary dictionary
+  const chars = [...clean];
+  const pyParts = [];
+  const meanings = [];
+  let i = 0;
+  let matchedAny = false;
+  while (i < chars.length) {
+    let found = null;
+    let foundLen = 0;
+    const maxLen = Math.min(6, chars.length - i);
+    for (let len = maxLen; len >= 1; len--) {
+      const sub = chars.slice(i, i + len).join("");
+      if (state.wordDictMap.has(sub)) {
+        found = state.wordDictMap.get(sub);
+        foundLen = len;
+        break;
+      }
+    }
+    if (found) {
+      matchedAny = true;
+      pyParts.push(found.pinyin ? found.pinyin.split("/")[0].trim() : sub);
+      if (found.meaning) meanings.push(`${found.hanzi}: ${found.meaning.split(",")[0].trim()}`);
+      i += foundLen;
+    } else {
+      const ch = chars[i];
+      if (!/[\s，。！？、,.!?；;：:“”"'()（）]/.test(ch)) pyParts.push(ch);
+      i += 1;
+    }
+  }
+  if (!matchedAny) return { pinyin: "", meaning: "" };
+  return {
+    pinyin: pyParts.join(" "),
+    meaning: meanings.length <= 4 ? meanings.join(" • ") : "",
+  };
+}
+
 function setPronTarget(text, pinyin = "", meaning = "") {
   const clean = String(text || "").trim().split("/")[0].trim();
   state.pronTarget = clean;
   if ($("pron-input")) $("pron-input").value = clean;
-  const known = state.wordDictMap.get(clean);
+  const auto = autoLookupPinyinMeaning(clean);
   state.pronMeta = {
-    pinyin: pinyin || (known && known.pinyin) || "",
-    meaning: meaning || (known && known.meaning) || "",
+    pinyin: pinyin || auto.pinyin || "",
+    meaning: meaning || auto.meaning || "",
   };
   $("pron-result-box")?.classList.add("hidden");
   $("pron-ai-tip-box")?.classList.add("hidden");
   renderPronDisplay();
+
+  // If still missing pinyin/meaning and AI key is configured, auto-fill in background!
+  if ((!state.pronMeta.pinyin || !state.pronMeta.meaning) && clean && (getUserGeminiKey() || (!window.__STANDALONE_MODE__ && state.stats?.has_gemini_key))) {
+    callGeminiJSON(`Cho từ/câu tiếng Trung: "${clean}". Hãy trả về JSON: {"pinyin": "pinyin có đầy đủ dấu thanh", "meaning": "nghĩa tiếng Việt ngắn gọn"}`)
+      .then((res) => {
+        if (state.pronTarget !== clean) return;
+        state.pronMeta = {
+          pinyin: state.pronMeta.pinyin || res.pinyin || "",
+          meaning: state.pronMeta.meaning || res.meaning || "",
+        };
+        renderPronDisplay();
+      })
+      .catch(() => {});
+  }
 }
 
 function renderPronDisplay() {
   if (!$("pron-target-zh")) return;
   $("pron-target-zh").textContent = state.pronTarget || "你好";
   const showPy = $("pron-show-pinyin")?.checked ?? true;
-  $("pron-target-py").textContent = showPy ? (state.pronMeta.pinyin || "") : "";
-  $("pron-target-vi").textContent = state.pronMeta.meaning || "";
+  // Re-check dictionary live if user hadn't populated yet
+  if ((!state.pronMeta.pinyin || !state.pronMeta.meaning) && state.wordDictMap.size > 0 && state.pronTarget) {
+    const auto = autoLookupPinyinMeaning(state.pronTarget);
+    if (!state.pronMeta.pinyin && auto.pinyin) state.pronMeta.pinyin = auto.pinyin;
+    if (!state.pronMeta.meaning && auto.meaning) state.pronMeta.meaning = auto.meaning;
+  }
+  const pyEl = $("pron-target-py");
+  const viEl = $("pron-target-vi");
+  pyEl.textContent = showPy ? (state.pronMeta.pinyin || "") : "";
+  pyEl.classList.toggle("hidden", !showPy || !state.pronMeta.pinyin);
+  viEl.textContent = showPy ? (state.pronMeta.meaning || "") : "";
+  viEl.classList.toggle("hidden", !showPy || !state.pronMeta.meaning);
 }
 
 async function pickRandomPronWord() {
