@@ -1,0 +1,25 @@
+{
+  "name": "Học Từ Mới Tiếng Trung — Trung Ngữ Studio",
+  "short_name": "Học Tiếng Trung",
+  "description": "Ứng dụng học từ mới tiếng Trung (Flashcard SM-2, Trắc nghiệm, Nghe & Gõ) — hỗ trợ thả file cập nhật từ mới offline.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#faf6f0",
+  "theme_color": "#8c1d24",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

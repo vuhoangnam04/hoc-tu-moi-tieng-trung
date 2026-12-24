@@ -1,0 +1,1156 @@
+"""
+build_standalone.py
+───────────────────
+Đóng gói toàn bộ app Học Từ Mới Tiếng Trung thành:
+1) dist/HocTuMoiTiengTrung.html  — MỘT FILE DUY NHẤT gửi qua Zalo/Messenger/Drive
+2) dist/web_pwa/                 — Thư mục PWA có sẵn hệ thống TỰ ĐỘNG THÔNG BÁO & CẬP NHẬT
+   (version.json + vocab_pack.json + sw.js tự nâng CACHE_VERSION)
+
+Ví dụ phát hành bản cập nhật mới:
+  py build_standalone.py --bump minor --note "Thêm chức năng luyện viết chữ Hán"
+  py build_standalone.py --update-url "https://ten-cua-ban.netlify.app"
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import shutil
+import sys
+from datetime import date
+from pathlib import Path
+
+APP_DIR = Path(__file__).resolve().parent
+DATA_DIR = APP_DIR / "data"
+STATIC_DIR = APP_DIR / "static"
+DIST_DIR = APP_DIR / "dist"
+PWA_DIR = DIST_DIR / "web_pwa"
+ICON_DIR = STATIC_DIR / "icons"
+VERSION_FILE = APP_DIR / "version.json"
+
+sys.path.insert(0, str(APP_DIR))
+from src import db
+
+
+def bump_semver(ver: str, kind: str) -> str:
+    parts = [int(p) for p in ver.split(".")[:3]]
+    while len(parts) < 3:
+        parts.append(0)
+    major, minor, patch = parts
+    if kind == "major":
+        return f"{major + 1}.0.0"
+    if kind == "minor":
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def load_or_update_version(args, vocab_count: int) -> dict:
+    if VERSION_FILE.exists():
+        meta = json.loads(VERSION_FILE.read_text(encoding="utf-8"))
+    else:
+        meta = {"version": "1.1.0", "released_at": date.today().isoformat(), "notes": [], "update_url": ""}
+
+    changed = False
+    if args.version:
+        meta["version"] = args.version.strip().lstrip("v")
+        changed = True
+    elif args.bump:
+        meta["version"] = bump_semver(meta.get("version", "1.0.0"), args.bump)
+        changed = True
+
+    if args.note:
+        notes = [n.strip() for n in args.note.split(";") if n.strip()]
+        if notes:
+            meta["notes"] = notes
+            changed = True
+
+    if args.update_url is not None:
+        meta["update_url"] = args.update_url.strip().rstrip("/")
+        changed = True
+
+    meta["vocab_count"] = vocab_count
+    meta["download_file"] = "HocTuMoiTiengTrung.html"
+    if changed:
+        meta["released_at"] = date.today().isoformat()
+        VERSION_FILE.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    else:
+        VERSION_FILE.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    return meta
+
+
+def load_live_seed() -> dict:
+    """Export current SQLite vocab (if initialized) or fallback to seed_hsk1.json."""
+    if db.DB_PATH.exists():
+        words = db.export_all_words()
+        phrases = db.list_phrases()
+        grammar = db.list_grammar()
+        if words:
+            clean_words = [
+                {
+                    "hanzi": w["hanzi"],
+                    "pinyin": w["pinyin"],
+                    "pos": w["pos"],
+                    "meaning": w["meaning"],
+                    "lesson": w["lesson"],
+                    "topic": w["topic"],
+                    "notes": w["notes"],
+                    "example": w["example"],
+                    "is_extended": bool(w["is_extended"]),
+                }
+                for w in words
+            ]
+            clean_phrases = [
+                {"category": p["category"], "hanzi": p["hanzi"], "pinyin": p["pinyin"], "meaning": p["meaning"]}
+                for p in phrases
+            ]
+            q_patterns = [
+                {"title": g["title"], "pattern": g["pattern"], "examples": g["content"]}
+                for g in grammar
+                if g["item_type"] == "pattern"
+            ]
+            g_notes = [
+                {"title": g["title"], "content": g["content"]}
+                for g in grammar
+                if g["item_type"] == "grammar"
+            ]
+            return {
+                "title": "Học Từ Mới Tiếng Trung",
+                "vocab": clean_words,
+                "phrases": clean_phrases,
+                "question_patterns": q_patterns,
+                "grammar_notes": g_notes,
+            }
+    return json.loads((DATA_DIR / "seed_hsk1.json").read_text(encoding="utf-8"))
+
+
+AUTO_UPDATER_JS = r"""
+/* ── One-Click In-App Auto-Updater (PWA Service Worker + version.json + Vocab Pack Sync) ── */
+(function () {
+  const APP_META = window.__APP_META__ || { version: "1.1.0", update_url: "", notes: [] };
+  let waitingWorker = null;
+  let pendingRemoteMeta = null;
+  let reloading = false;
+
+  function cmpVer(a, b) {
+    const pa = String(a || "0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || "0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < 3; i++) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+    }
+    return 0;
+  }
+
+  function showUpdateBanner(meta, modeLabel) {
+    const banner = document.getElementById("update-banner");
+    const titleEl = document.getElementById("update-title-text");
+    const notesEl = document.getElementById("update-notes-list");
+    const applyBtn = document.getElementById("btn-apply-update");
+    if (!banner || !titleEl || !notesEl || !applyBtn) return;
+
+    const ver = meta && meta.version ? `v${meta.version}` : "mới";
+    titleEl.textContent = `🎉 Đã có phiên bản ${ver}${meta && meta.vocab_count ? ` (${meta.vocab_count} từ vựng)` : ""}!`;
+    const notes = (meta && Array.isArray(meta.notes) && meta.notes.length)
+      ? meta.notes
+      : ["Cập nhật tính năng mới & đồng bộ từ vựng (giữ nguyên toàn bộ tiến độ học của bạn)."];
+    notesEl.innerHTML = notes.map((n) => `<li>${String(n).replace(/</g, "&lt;")}</li>`).join("");
+    applyBtn.textContent = modeLabel || "🚀 Cập nhật ngay";
+    banner.classList.remove("hidden");
+  }
+
+  function setVersionBadges() {
+    const vText = `v${APP_META.version}`;
+    const lbl = document.getElementById("app-version-label");
+    if (lbl) lbl.textContent = `Phiên bản ${vText} • Offline`;
+    const topBadge = document.getElementById("topbar-version-badge");
+    if (topBadge) topBadge.textContent = vText;
+  }
+
+  function getVersionUrl() {
+    if (location.protocol.startsWith("http")) return "./version.json";
+    if (APP_META.update_url) return `${APP_META.update_url}/version.json`;
+    return "";
+  }
+
+  function getVocabPackUrl() {
+    if (location.protocol.startsWith("http")) return "./vocab_pack.json";
+    if (APP_META.update_url) return `${APP_META.update_url}/vocab_pack.json`;
+    return "";
+  }
+
+  async function syncVocabPackIfAvailable() {
+    const url = getVocabPackUrl();
+    if (!url || !window.__MERGE_VOCAB_PACK__) return 0;
+    try {
+      const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) return 0;
+      const pack = await res.json();
+      return window.__MERGE_VOCAB_PACK__(pack);
+    } catch {
+      return 0;
+    }
+  }
+
+  async function checkForUpdates(manual = false) {
+    // 1. Trigger Service Worker update check if running as hosted PWA
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          await reg.update();
+          if (reg.waiting) {
+            waitingWorker = reg.waiting;
+          }
+        }
+      } catch {}
+    }
+
+    // 2. Check remote version.json (no-store)
+    const verUrl = getVersionUrl();
+    if (!verUrl) {
+      if (manual) {
+        if (typeof toast === "function") {
+          toast(`Bạn đang mở file lẻ (v${APP_META.version}). Hãy dùng link PWA để tự động cập nhật!`, "info");
+        }
+      }
+      return false;
+    }
+
+    try {
+      const res = await fetch(`${verUrl}?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const remote = await res.json();
+      const hasNewer = cmpVer(remote.version, APP_META.version) > 0;
+      if (hasNewer || waitingWorker) {
+        pendingRemoteMeta = remote;
+        const isFileMode = !location.protocol.startsWith("http");
+        showUpdateBanner(remote, isFileMode ? "⬇ Mở bản mới nhất" : "🚀 Cập nhật ngay");
+        if (manual && typeof toast === "function") {
+          toast(`Tìm thấy bản mới v${remote.version}! Bấm "Cập nhật ngay".`, "success");
+        }
+        return true;
+      }
+      if (manual && typeof toast === "function") {
+        toast(`✅ Bạn đang dùng phiên bản mới nhất (v${APP_META.version}).`, "success");
+      }
+      return false;
+    } catch {
+      if (waitingWorker) {
+        showUpdateBanner({ version: "mới", notes: ["Đã tải xong bản cập nhật. Bấm nút để áp dụng ngay."] });
+        return true;
+      }
+      if (manual && typeof toast === "function") {
+        toast("Không thể kiểm tra cập nhật lúc này (kiểm tra kết nối mạng).", "info");
+      }
+      return false;
+    }
+  }
+
+  async function applyUpdate() {
+    const applyBtn = document.getElementById("btn-apply-update");
+    if (applyBtn) {
+      applyBtn.disabled = true;
+      applyBtn.textContent = "⏳ Đang cập nhật...";
+    }
+
+    // If user is on a loose file:// HTML, open the hosted PWA link or download updated HTML
+    if (!location.protocol.startsWith("http")) {
+      const target = (pendingRemoteMeta && pendingRemoteMeta.update_url) || APP_META.update_url;
+      if (target) {
+        window.open(target, "_blank");
+      }
+      if (applyBtn) { applyBtn.disabled = false; applyBtn.textContent = "⬇ Mở bản mới nhất"; }
+      return;
+    }
+
+    // Merge latest vocab pack before reload (keeps 100% of user progress intact!)
+    await syncVocabPackIfAvailable();
+
+    // Activate waiting Service Worker if present
+    if (waitingWorker) {
+      waitingWorker.postMessage({ type: "SKIP_WAITING" });
+      return;
+    }
+
+    // Otherwise clear old app caches and hard-reload latest files
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update();
+    }
+    const nextUrl = new URL(location.href);
+    nextUrl.searchParams.set("updated", Date.now().toString());
+    location.replace(nextUrl.toString());
+  }
+
+  window.__CHECK_APP_UPDATE__ = checkForUpdates;
+  window.__APPLY_APP_UPDATE__ = applyUpdate;
+
+  // Register Service Worker & listen for newly installed versions
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./sw.js").then((reg) => {
+      if (reg.waiting) {
+        waitingWorker = reg.waiting;
+        checkForUpdates(false);
+      }
+      reg.addEventListener("updatefound", () => {
+        const newWorker = reg.installing;
+        if (!newWorker) return;
+        newWorker.addEventListener("statechange", () => {
+          if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+            waitingWorker = newWorker;
+            checkForUpdates(false);
+          }
+        });
+      });
+    }).catch(() => {});
+
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!reloading) {
+        reloading = true;
+        location.reload();
+      }
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    setVersionBadges();
+    // Auto check shortly after boot, when returning to app, and every 30 minutes
+    setTimeout(() => checkForUpdates(false), 1800);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") checkForUpdates(false);
+    });
+    setInterval(() => checkForUpdates(false), 30 * 60 * 1000);
+  });
+})();
+"""
+
+
+# Read existing adapter helper and extend with __MERGE_VOCAB_PACK__
+STANDALONE_ADAPTER_JS = r"""
+/* ── Standalone Offline Client-Side Engine (localStorage + File Importers + Export HTML Pack) ── */
+(function () {
+  const STORAGE_KEY = "cvs_standalone_db_v1";
+  const CJK_RE = /[\u4e00-\u9fff]/;
+  const LESSON_RE = /^(?:Bài|Lesson|Unit|Chương|第)\s*\d+[^\n]{0,80}/i;
+  const EXT_RE = /^Từ\s*mở\s*rộng\s*\/?\s*bổ\s*sung\s*[:：]\s*(.+)/i;
+
+  function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function addDays(dateStr, days) {
+    const d = new Date(dateStr + "T00:00:00");
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function stripPlain(str) {
+    return String(str ?? "")
+      .replace(/ü|ǖ|ǘ|ǚ|ǜ/gi, "u")
+      .replace(/đ/g, "d").replace(/Đ/g, "D")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  function readEmbeddedSeed() {
+    try {
+      const el = document.getElementById("seed-data");
+      return JSON.parse(el.textContent || "{}");
+    } catch {
+      return { vocab: [], phrases: [], question_patterns: [], grammar_notes: [] };
+    }
+  }
+
+  function makeWordRecord(item, id, source) {
+    const today = todayStr();
+    return {
+      id,
+      hanzi: String(item.hanzi || "").trim(),
+      pinyin: String(item.pinyin || "").trim(),
+      pinyin_plain: stripPlain(item.pinyin || ""),
+      pos: String(item.pos || "").trim(),
+      meaning: String(item.meaning || "").trim(),
+      meaning_plain: stripPlain(item.meaning || ""),
+      lesson: String(item.lesson || "Từ mới").trim(),
+      topic: String(item.topic || "").trim(),
+      notes: String(item.notes || "").trim(),
+      example: String(item.example || "").trim(),
+      is_extended: !!item.is_extended,
+      is_favorite: !!item.is_favorite,
+      source_file: source || item.source_file || "HSK 1",
+      reps: Number(item.reps || 0),
+      interval_days: Number(item.interval_days || 0),
+      ease_factor: Number(item.ease_factor || 2.5),
+      lapses: Number(item.lapses || 0),
+      correct_count: Number(item.correct_count || 0),
+      wrong_count: Number(item.wrong_count || 0),
+      status: item.status || "new",
+      due_date: item.due_date || today,
+      last_reviewed: item.last_reviewed || null,
+    };
+  }
+
+  function mergePackIntoStore(store, seed, label) {
+    const existingPairs = new Set(store.words.map((w) => `${w.hanzi}|${w.meaning_plain}`));
+    let merged = 0;
+    (seed.vocab || []).forEach((w) => {
+      const key = `${String(w.hanzi || "").trim()}|${stripPlain(w.meaning || "")}`;
+      if (w.hanzi && w.meaning && !existingPairs.has(key)) {
+        store.words.push(makeWordRecord(w, store.nextId++, seed.title || label || "Bản cập nhật"));
+        existingPairs.add(key);
+        merged += 1;
+      }
+    });
+    const existingPhrases = new Set(store.phrases.map((p) => p.hanzi));
+    (seed.phrases || []).forEach((p) => {
+      if (p.hanzi && p.meaning && !existingPhrases.has(p.hanzi)) {
+        store.phrases.push({ id: store.phrases.length + 1, ...p });
+        existingPhrases.add(p.hanzi);
+      }
+    });
+    const existingGrammar = new Set(store.grammar.map((g) => g.title));
+    (seed.question_patterns || []).forEach((q) => {
+      if (q.title && !existingGrammar.has(q.title)) {
+        store.grammar.push({ id: store.grammar.length + 1, item_type: "pattern", title: q.title, pattern: q.pattern || "", content: q.examples || q.content || "" });
+        existingGrammar.add(q.title);
+      }
+    });
+    (seed.grammar_notes || []).forEach((g) => {
+      if (g.title && !existingGrammar.has(g.title)) {
+        store.grammar.push({ id: store.grammar.length + 1, item_type: "grammar", title: g.title, pattern: "", content: g.content || "" });
+        existingGrammar.add(g.title);
+      }
+    });
+    if (merged > 0) {
+      store.imports.unshift({
+        filename: label || "Cập nhật từ bản mới",
+        added_words: merged,
+        skipped_words: 0,
+        added_phrases: 0,
+        lesson_label: "Tự động gộp",
+        imported_at: todayStr(),
+      });
+      saveStore(store);
+    }
+    return merged;
+  }
+
+  function loadStore() {
+    const seed = readEmbeddedSeed();
+    let store = null;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) store = JSON.parse(raw);
+    } catch {}
+
+    if (!store || !Array.isArray(store.words)) {
+      let nextId = 1;
+      const words = (seed.vocab || []).map((w) => makeWordRecord(w, nextId++, seed.title || "HSK 1 PDF"));
+      const phrases = (seed.phrases || []).map((p, i) => ({
+        id: i + 1,
+        category: p.category || "Cụm từ",
+        hanzi: p.hanzi,
+        pinyin: p.pinyin || "",
+        meaning: p.meaning,
+      }));
+      const grammar = [
+        ...(seed.question_patterns || []).map((q, i) => ({
+          id: i + 1,
+          item_type: "pattern",
+          title: q.title,
+          pattern: q.pattern || "",
+          content: q.examples || q.content || "",
+        })),
+        ...(seed.grammar_notes || []).map((g, i) => ({
+          id: (seed.question_patterns || []).length + i + 1,
+          item_type: "grammar",
+          title: g.title,
+          pattern: "",
+          content: g.content || "",
+        })),
+      ];
+      store = {
+        nextId,
+        words,
+        phrases,
+        grammar,
+        studyLogs: seed.studyLogs || {},
+        imports: [
+          {
+            filename: `${seed.title || "HSK 1 PDF"} (dữ liệu nhúng sẵn)`,
+            added_words: words.length,
+            skipped_words: 0,
+            added_phrases: phrases.length,
+            lesson_label: "Dữ liệu gốc",
+            imported_at: todayStr(),
+          },
+        ],
+      };
+      saveStore(store);
+      return store;
+    }
+
+    // Auto-merge new words from embedded seed without losing progress
+    mergePackIntoStore(store, seed, "Cập nhật từ phiên bản app mới");
+    return store;
+  }
+
+  function saveStore(store) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    } catch (e) {
+      console.warn("Storage full or blocked:", e);
+    }
+  }
+
+  const DB = loadStore();
+  window.__MERGE_VOCAB_PACK__ = (pack) => mergePackIntoStore(DB, pack, "Đồng bộ từ bản cập nhật online");
+
+  // ── Client-side lazy loader for Excel/PDF/Word libraries (when online) ──
+  const loadedScripts = {};
+  function loadScript(src) {
+    if (loadedScripts[src]) return loadedScripts[src];
+    loadedScripts[src] = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("Cần kết nối mạng để đọc định dạng file này (hoặc dùng CSV / TXT / JSON offline)."));
+      document.head.appendChild(s);
+    });
+    return loadedScripts[src];
+  }
+
+  function parseCsvRows(text) {
+    const firstLine = text.split(/\r?\n/)[0] || "";
+    const sep = firstLine.includes("\t") ? "\t" : firstLine.includes(";") ? ";" : ",";
+    const rows = [];
+    let row = [], cell = "", inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i], next = text[i + 1];
+      if (inQuotes) {
+        if (ch === '"' && next === '"') { cell += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else cell += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === sep) { row.push(cell.trim()); cell = ""; }
+        else if (ch === "\n") { row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); row = []; cell = ""; }
+        else if (ch !== "\r") cell += ch;
+      }
+    }
+    if (cell.trim() || row.length) { row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); }
+    return rows;
+  }
+
+  const HEADER_ALIASES = {
+    hanzi: ["từ vựng", "tu vung", "hán tự", "han tu", "chữ hán", "hanzi", "chinese", "word", "từ mới"],
+    pinyin: ["pinyin", "phiên âm", "phien am", "phát âm", "pronunciation"],
+    pos: ["loại từ", "loai tu", "từ loại", "pos", "type"],
+    meaning: ["nghĩa tiếng việt", "nghia tieng viet", "nghĩa", "nghia", "meaning", "vietnamese"],
+    lesson: ["bài", "bai", "bài học", "lesson", "chủ đề", "topic", "unit"],
+    notes: ["ghi chú", "ghi chu", "note", "notes"],
+  };
+
+  function detectCols(header) {
+    const map = {};
+    header.forEach((h, i) => {
+      const n = String(h || "").toLowerCase().trim();
+      for (const [k, aliases] of Object.entries(HEADER_ALIASES)) {
+        if (map[k] === undefined && aliases.some((a) => n === a || (a.length >= 5 && n.includes(a)))) {
+          map[k] = i;
+          break;
+        }
+      }
+    });
+    return map;
+  }
+
+  function rowsToWords(rows, defaultLesson) {
+    const out = [];
+    if (!rows.length) return out;
+    const colMap = detectCols(rows[0]);
+    const start = Object.keys(colMap).length >= 2 ? 1 : 0;
+    for (let i = start; i < rows.length; i++) {
+      const r = rows[i].map((c) => String(c ?? "").trim());
+      if (r.length < 2) continue;
+      if (Object.keys(detectCols(r)).length >= 2) continue;
+      let hanzi = "", pinyin = "", pos = "", meaning = "", lesson = defaultLesson, notes = "";
+      if (colMap.hanzi !== undefined) {
+        hanzi = r[colMap.hanzi] || "";
+        pinyin = colMap.pinyin !== undefined ? r[colMap.pinyin] || "" : "";
+        pos = colMap.pos !== undefined ? r[colMap.pos] || "" : "";
+        meaning = colMap.meaning !== undefined ? r[colMap.meaning] || "" : "";
+        lesson = colMap.lesson !== undefined ? (r[colMap.lesson] || defaultLesson) : defaultLesson;
+        notes = colMap.notes !== undefined ? r[colMap.notes] || "" : "";
+      } else if (r.length >= 4) {
+        [hanzi, pinyin, pos, meaning, notes] = [r[0], r[1], r[2], r[3], r[4] || ""];
+      } else if (r.length === 3) {
+        [hanzi, pinyin, meaning] = [r[0], r[1], r[2]];
+      } else {
+        [hanzi, meaning] = [r[0], r[1]];
+      }
+      if (!CJK_RE.test(hanzi)) {
+        const ci = r.findIndex((c) => CJK_RE.test(c));
+        if (ci >= 0 && r[ci + 1]) {
+          hanzi = r[ci];
+          const rest = r.slice(ci + 1).filter(Boolean);
+          if (rest.length >= 3) [pinyin, pos, meaning] = rest;
+          else if (rest.length === 2) [pinyin, meaning] = rest;
+          else meaning = rest[0];
+        } else continue;
+      }
+      if (CJK_RE.test(hanzi) && meaning) {
+        out.push({ hanzi, pinyin, pos, meaning, lesson: lesson || defaultLesson, notes, is_extended: false });
+      }
+    }
+    return out;
+  }
+
+  function parseExtended(text, lesson) {
+    const res = [];
+    const re = /([\u4e00-\u9fff\s/]+?)\s*[（(]([^）)]+)[）)]/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const hz = m[1].replace(/^[\s,;、。.]+|[\s,;、。.]+$/g, "");
+      if (!CJK_RE.test(hz)) continue;
+      const inner = m[2].trim();
+      const parts = inner.split(/\s*[–—\-:]\s*/);
+      const py = parts.length >= 2 ? parts[0].trim() : "";
+      const mg = parts.length >= 2 ? parts.slice(1).join(" - ").trim() : inner;
+      res.push({ hanzi: hz, pinyin: py, pos: "mở rộng", meaning: mg, lesson, is_extended: true });
+    }
+    return res;
+  }
+
+  function parseFreeText(text, defaultLesson) {
+    const words = [];
+    let curLesson = defaultLesson || "Từ mới nhập vào";
+    let mdRows = [];
+    const flushMd = () => {
+      if (mdRows.length) {
+        const clean = mdRows.filter((r) => !r.every((c) => /^:?-+:?$/.test(c.trim())));
+        words.push(...rowsToWords(clean, curLesson));
+        mdRows = [];
+      }
+    };
+    text.split(/\r?\n/).forEach((raw) => {
+      const line = raw.trim();
+      if (!line) { flushMd(); return; }
+      if (line.startsWith("|") && line.endsWith("|")) {
+        mdRows.push(line.slice(1, -1).split("|").map((c) => c.trim()));
+        return;
+      }
+      flushMd();
+      if (LESSON_RE.test(line) && !line.includes("\t") && !line.includes("|")) {
+        curLesson = line.replace(/\s*[（(][^）)]+[）)]\s*$/, "").trim();
+        return;
+      }
+      const em = line.match(EXT_RE);
+      if (em) { words.push(...parseExtended(em[1], curLesson)); return; }
+      const clean = line.replace(/^(?:\d+[\.\)]\s*|[-•*+]\s+)/, "").trim();
+      if (!CJK_RE.test(clean)) return;
+      const pm = clean.match(/^([\u4e00-\u9fff\s/·,]+?)\s*[（(]([^）)]+)[）)]\s*[-–—:=|]\s*(.+)$/);
+      if (pm) {
+        words.push({ hanzi: pm[1].trim(), pinyin: pm[2].trim(), pos: "", meaning: pm[3].trim(), lesson: curLesson, is_extended: false });
+        return;
+      }
+      let parts = [];
+      for (const sep of ["\t", "|", ";"]) {
+        if (clean.includes(sep)) { parts = clean.split(sep).map((p) => p.trim()); break; }
+      }
+      if (!parts.length) parts = clean.split(/\s+(?:[-–—]|:)\s+/).map((p) => p.trim()).filter(Boolean);
+      if (parts.length < 2 && clean.includes(",") && CJK_RE.test(clean.split(",")[0])) parts = clean.split(",").map((p) => p.trim());
+      if (parts.length >= 4 && CJK_RE.test(parts[0])) {
+        words.push({ hanzi: parts[0], pinyin: parts[1], pos: parts[2], meaning: parts[3], lesson: curLesson, notes: parts[4] || "", is_extended: false });
+      } else if (parts.length === 3 && CJK_RE.test(parts[0])) {
+        words.push({ hanzi: parts[0], pinyin: parts[1], pos: "", meaning: parts[2], lesson: curLesson, is_extended: false });
+      } else if (parts.length === 2 && CJK_RE.test(parts[0]) && parts[1]) {
+        words.push({ hanzi: parts[0], pinyin: "", pos: "", meaning: parts[1], lesson: curLesson, is_extended: false });
+      } else if (clean.includes("(") || clean.includes("（")) {
+        words.push(...parseExtended(clean, curLesson));
+      }
+    });
+    flushMd();
+    return words;
+  }
+
+  function annotateDuplicates(words, dedupMode) {
+    const existingHz = new Set(DB.words.map((w) => w.hanzi));
+    const existingPairs = new Set(DB.words.map((w) => `${w.hanzi}|${w.meaning_plain}`));
+    const seenHz = new Set(), seenPairs = new Set();
+    let newCount = 0, dupCount = 0;
+    const out = words.map((w) => {
+      const hz = String(w.hanzi || "").trim();
+      const pair = `${hz}|${stripPlain(w.meaning || "")}`;
+      let isDup = false;
+      if (dedupMode === "hanzi") isDup = existingHz.has(hz) || seenHz.has(hz);
+      else if (dedupMode === "hanzi_and_meaning") isDup = existingPairs.has(pair) || seenPairs.has(pair);
+      seenHz.add(hz); seenPairs.add(pair);
+      if (isDup) dupCount++; else newCount++;
+      return { ...w, is_duplicate: isDup };
+    });
+    return { words: out, new_count: newCount, dup_count: dupCount };
+  }
+
+  async function parseUploadedFile(file, defaultLesson, dedupMode) {
+    const ext = "." + (file.name.split(".").pop() || "").toLowerCase();
+    const stem = file.name.replace(/\.[^.]+$/, "");
+    const fallbackLesson = defaultLesson || `Từ mới: ${stem}`;
+    let words = [];
+
+    if (ext === ".json") {
+      const data = JSON.parse(await file.text());
+      const arr = Array.isArray(data) ? data : (data.vocab || data.words || []);
+      words = arr.filter((x) => x && x.hanzi && x.meaning).map((x) => ({ ...x, lesson: x.lesson || fallbackLesson }));
+    } else if (ext === ".csv" || ext === ".tsv") {
+      words = rowsToWords(parseCsvRows(await file.text()), fallbackLesson);
+    } else if (ext === ".txt" || ext === ".md") {
+      words = parseFreeText(await file.text(), fallbackLesson);
+    } else if (ext === ".xlsx" || ext === ".xls" || ext === ".xlsm") {
+      await loadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
+      const wb = window.XLSX.read(await file.arrayBuffer(), { type: "array" });
+      wb.SheetNames.forEach((sn) => {
+        const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: "" });
+        const ln = defaultLesson || (wb.SheetNames.length > 1 || !/^sheet\d*$/i.test(sn) ? sn : fallbackLesson);
+        words.push(...rowsToWords(rows, ln));
+      });
+    } else if (ext === ".docx") {
+      await loadScript("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js");
+      const result = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+      words = parseFreeText(result.value || "", fallbackLesson);
+    } else if (ext === ".pdf") {
+      await loadScript("https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js");
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+      const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      let fullText = "";
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const linesMap = new Map();
+        content.items.forEach((it) => {
+          const y = Math.round(it.transform[5] / 4) * 4;
+          if (!linesMap.has(y)) linesMap.set(y, []);
+          linesMap.get(y).push({ x: it.transform[4], str: it.str });
+        });
+        [...linesMap.keys()].sort((a, b) => b - a).forEach((y) => {
+          const row = linesMap.get(y).sort((a, b) => a.x - b.x).map((i) => i.str.trim()).filter(Boolean).join(" | ");
+          fullText += row + "\n";
+        });
+        fullText += "\n";
+      }
+      words = parseFreeText(fullText, fallbackLesson);
+    } else {
+      throw new Error(`Chưa hỗ trợ định dạng '${ext}'. Hãy dùng PDF, Excel (.xlsx), Word (.docx), CSV, TXT, MD hoặc JSON.`);
+    }
+    return { filename: file.name, file_hash: `${file.name}-${file.size}`, phrases: [], ...annotateDuplicates(words, dedupMode) };
+  }
+
+  window.exportStandaloneHTML = function (includeProgress = false) {
+    const seedPayload = {
+      title: "Học Từ Mới Tiếng Trung (Cập nhật)",
+      vocab: DB.words.map((w) => {
+        const base = { hanzi: w.hanzi, pinyin: w.pinyin, pos: w.pos, meaning: w.meaning, lesson: w.lesson, topic: w.topic, notes: w.notes, example: w.example, is_extended: !!w.is_extended };
+        if (includeProgress) {
+          Object.assign(base, { is_favorite: !!w.is_favorite, reps: w.reps, interval_days: w.interval_days, ease_factor: w.ease_factor, lapses: w.lapses, correct_count: w.correct_count, wrong_count: w.wrong_count, status: w.status, due_date: w.due_date, last_reviewed: w.last_reviewed });
+        }
+        return base;
+      }),
+      phrases: DB.phrases.map(({ category, hanzi, pinyin, meaning }) => ({ category, hanzi, pinyin, meaning })),
+      question_patterns: DB.grammar.filter((g) => g.item_type === "pattern").map((g) => ({ title: g.title, pattern: g.pattern, examples: g.content })),
+      grammar_notes: DB.grammar.filter((g) => g.item_type === "grammar").map((g) => ({ title: g.title, content: g.content })),
+    };
+    if (includeProgress) seedPayload.studyLogs = DB.studyLogs;
+
+    const safeJson = JSON.stringify(seedPayload).replace(/<\//g, "<\\/");
+    const replaced = document.documentElement.outerHTML.replace(
+      /(<script[^>]*id="seed-data"[^>]*>)[\s\S]*?(<\/script>)/i,
+      (_, open, close) => `${open}${safeJson}${close}`
+    );
+    const blob = new Blob(["<!DOCTYPE html>\n" + replaced], { type: "text/html;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = includeProgress ? `HocTuMoiTiengTrung_Backup_${todayStr()}.html` : `HocTuMoiTiengTrung_GuiBanBe_${DB.words.length}tu.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    return DB.words.length;
+  };
+
+  window.exportCSVFile = function () {
+    const rows = [["Hán tự", "Pinyin", "Loại từ", "Nghĩa tiếng Việt", "Bài học", "Chủ đề", "Ghi chú", "Mở rộng", "Trạng thái"]];
+    DB.words.forEach((w) => rows.push([w.hanzi, w.pinyin, w.pos, w.meaning, w.lesson, w.topic, w.notes, w.is_extended ? "1" : "0", w.status]));
+    const csv = "\ufeff" + rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "tu_vung_tieng_trung.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  };
+
+  window.__STANDALONE_MODE__ = true;
+  window.__STANDALONE_API__ = async function (url, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    const u = new URL(url, "http://local.app");
+    const path = u.pathname;
+    const sp = u.searchParams;
+    const today = todayStr();
+
+    if (path === "/api/stats") {
+      const logKeys = Object.keys(DB.studyLogs || {}).filter((k) => (DB.studyLogs[k].reviews_count || 0) > 0).sort();
+      let streak = 0, cursor = today;
+      if (!logKeys.includes(cursor)) cursor = addDays(cursor, -1);
+      while (logKeys.includes(cursor)) { streak++; cursor = addDays(cursor, -1); }
+      return {
+        total: DB.words.length,
+        mastered: DB.words.filter((w) => w.status === "mastered").length,
+        learning: DB.words.filter((w) => w.status === "learning").length,
+        new_count: DB.words.filter((w) => w.status === "new").length,
+        due_today: DB.words.filter((w) => !w.due_date || w.due_date <= today).length,
+        favorites: DB.words.filter((w) => w.is_favorite).length,
+        extended_total: DB.words.filter((w) => w.is_extended).length,
+        phrase_count: DB.phrases.length,
+        grammar_count: DB.grammar.length,
+        lesson_count: new Set(DB.words.map((w) => w.lesson)).size,
+        today_reviews: (DB.studyLogs[today] || {}).reviews_count || 0,
+        today_correct: (DB.studyLogs[today] || {}).correct_count || 0,
+        streak,
+        recent_logs: logKeys.slice(-7).map((k) => ({ study_date: k, ...DB.studyLogs[k] })),
+        recent_imports: DB.imports.slice(0, 10),
+        has_gemini_key: false,
+        import_folder: "Bản dùng độc lập (kéo thả file trực tiếp ở cột trái)",
+        pending_files: [],
+      };
+    }
+
+    if (path === "/api/lessons") {
+      const map = new Map();
+      DB.words.forEach((w) => {
+        if (!map.has(w.lesson)) map.set(w.lesson, { lesson: w.lesson, topic: w.topic, total: 0, mastered: 0, learning: 0, new_count: 0, due_count: 0, extended_count: 0 });
+        const l = map.get(w.lesson);
+        l.total++;
+        if (w.status === "mastered") l.mastered++;
+        else if (w.status === "learning") l.learning++;
+        else l.new_count++;
+        if (w.status !== "mastered" && (!w.due_date || w.due_date <= today)) l.due_count++;
+        if (w.is_extended) l.extended_count++;
+        if (!l.topic && w.topic) l.topic = w.topic;
+      });
+      return [...map.values()];
+    }
+
+    if (path === "/api/words" && method === "GET") {
+      const q = (sp.get("q") || "").trim().toLowerCase();
+      const qp = stripPlain(q);
+      const lesson = sp.get("lesson") || "all";
+      const status = sp.get("status") || "all";
+      const ext = sp.get("extended") || "all";
+      const favOnly = sp.get("favorites") === "1";
+      const dueOnly = sp.get("due") === "1";
+      return DB.words.filter((w) => {
+        if (lesson !== "all" && w.lesson !== lesson) return false;
+        if (status !== "all" && w.status !== status) return false;
+        if (ext === "main" && w.is_extended) return false;
+        if (ext === "extended" && !w.is_extended) return false;
+        if (favOnly && !w.is_favorite) return false;
+        if (dueOnly && w.due_date && w.due_date > today) return false;
+        if (q) {
+          const hit = w.hanzi.toLowerCase().includes(q) || w.pinyin.toLowerCase().includes(q) || w.pinyin_plain.includes(qp) || w.meaning.toLowerCase().includes(q) || w.meaning_plain.includes(qp) || (w.notes || "").toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      });
+    }
+
+    if (path === "/api/words" && method === "POST") {
+      const body = JSON.parse(options.body || "{}");
+      if (!body.hanzi || !body.meaning) throw new Error("Vui lòng nhập đầy đủ Hán tự và Nghĩa tiếng Việt.");
+      const w = makeWordRecord(body, DB.nextId++, "Thêm thủ công");
+      DB.words.push(w); saveStore(DB); return w;
+    }
+
+    const wordMatch = path.match(/^\/api\/words\/(\d+)$/);
+    if (wordMatch) {
+      const idx = DB.words.findIndex((w) => w.id === Number(wordMatch[1]));
+      if (idx === -1) throw new Error("Không tìm thấy từ vựng.");
+      if (method === "PUT") {
+        const body = JSON.parse(options.body || "{}");
+        const w = DB.words[idx];
+        ["hanzi", "pinyin", "pos", "meaning", "lesson", "topic", "notes", "example"].forEach((k) => { if (body[k] !== undefined) w[k] = String(body[k]).trim(); });
+        if (body.pinyin !== undefined) w.pinyin_plain = stripPlain(w.pinyin);
+        if (body.meaning !== undefined) w.meaning_plain = stripPlain(w.meaning);
+        if (body.is_extended !== undefined) w.is_extended = !!body.is_extended;
+        if (body.is_favorite !== undefined) w.is_favorite = !!body.is_favorite;
+        saveStore(DB); return w;
+      }
+      if (method === "DELETE") { DB.words.splice(idx, 1); saveStore(DB); return { ok: true }; }
+    }
+
+    const revMatch = path.match(/^\/api\/words\/(\d+)\/review$/);
+    if (revMatch && method === "POST") {
+      const w = DB.words.find((x) => x.id === Number(revMatch[1]));
+      if (!w) throw new Error("Không tìm thấy từ vựng.");
+      const { rating = 3 } = JSON.parse(options.body || "{}");
+      if (rating === 1) { w.reps = 0; w.interval_days = 0; w.lapses++; w.wrong_count++; w.ease_factor = Math.max(1.3, w.ease_factor - 0.2); w.status = "learning"; w.due_date = today; }
+      else if (rating === 2) { w.reps = Math.max(1, w.reps + 1); w.interval_days = w.interval_days <= 1 ? 1 : Math.max(2, Math.round(w.interval_days * 1.2)); w.correct_count++; w.ease_factor = Math.max(1.3, w.ease_factor - 0.15); w.status = "learning"; w.due_date = addDays(today, w.interval_days); }
+      else if (rating === 3) { w.reps++; w.interval_days = w.reps === 1 ? 1 : w.reps === 2 ? 4 : Math.max(5, Math.round(w.interval_days * w.ease_factor)); w.correct_count++; w.status = w.interval_days >= 7 ? "mastered" : "learning"; w.due_date = addDays(today, w.interval_days); }
+      else { w.reps++; w.interval_days = w.reps === 1 ? 4 : w.reps === 2 ? 10 : Math.max(10, Math.round(w.interval_days * w.ease_factor * 1.3)); w.ease_factor = Math.min(3.2, w.ease_factor + 0.15); w.correct_count++; w.status = "mastered"; w.due_date = addDays(today, w.interval_days); }
+      w.last_reviewed = new Date().toISOString();
+      if (!DB.studyLogs[today]) DB.studyLogs[today] = { reviews_count: 0, correct_count: 0 };
+      DB.studyLogs[today].reviews_count++;
+      if (rating >= 2) DB.studyLogs[today].correct_count++;
+      saveStore(DB); return w;
+    }
+
+    if (path === "/api/progress/reset" && method === "POST") {
+      const { lesson = "all" } = JSON.parse(options.body || "{}");
+      let cnt = 0;
+      DB.words.forEach((w) => { if (lesson === "all" || w.lesson === lesson) { w.reps = 0; w.interval_days = 0; w.ease_factor = 2.5; w.lapses = 0; w.correct_count = 0; w.wrong_count = 0; w.status = "new"; w.due_date = today; w.last_reviewed = null; cnt++; } });
+      saveStore(DB); return { reset: cnt };
+    }
+
+    if (path === "/api/phrases") {
+      const q = (sp.get("q") || "").trim().toLowerCase();
+      return DB.phrases.filter((p) => !q || `${p.hanzi} ${p.pinyin} ${p.meaning} ${p.category}`.toLowerCase().includes(q));
+    }
+
+    if (path === "/api/grammar") return DB.grammar;
+    if (path === "/api/import/folder") return { folder: "Bản độc lập trên điện thoại / máy tính — hãy kéo thả file hoặc bấm Xuất HTML bên dưới để gửi cho bạn bè!", files: [] };
+    if (path === "/api/import/folder/scan") return { total_added: 0, total_skipped: 0, files: [] };
+    if (path === "/api/import/preview" && method === "POST") {
+      const fd = options.body;
+      return await parseUploadedFile(fd.get("file"), (fd.get("default_lesson") || "").trim(), fd.get("dedup_mode") || "hanzi_and_meaning");
+    }
+    if (path === "/api/import/preview-text" && method === "POST") {
+      const body = JSON.parse(options.body || "{}");
+      return { filename: "Văn bản dán trực tiếp", file_hash: "", phrases: [], ...annotateDuplicates(parseFreeText(body.text || "", body.default_lesson || "Từ mới tự dán"), body.dedup_mode || "hanzi_and_meaning") };
+    }
+    if (path === "/api/import/commit" && method === "POST") {
+      const body = JSON.parse(options.body || "{}");
+      const dedupMode = body.dedup_mode || "hanzi_and_meaning";
+      const existingHz = new Set(DB.words.map((w) => w.hanzi));
+      const existingPairs = new Set(DB.words.map((w) => `${w.hanzi}|${w.meaning_plain}`));
+      let added = 0, skipped = 0;
+      const lessonsTouched = new Set();
+      (body.words || []).forEach((w) => {
+        const hz = String(w.hanzi || "").trim(), mg = String(w.meaning || "").trim();
+        if (!hz || !mg) { skipped++; return; }
+        const pair = `${hz}|${stripPlain(mg)}`;
+        if (dedupMode === "hanzi" && existingHz.has(hz)) { skipped++; return; }
+        if (dedupMode === "hanzi_and_meaning" && existingPairs.has(pair)) { skipped++; return; }
+        const rec = makeWordRecord({ ...w, lesson: body.default_lesson || w.lesson || `Từ mới (${body.filename})` }, DB.nextId++, body.filename);
+        DB.words.push(rec); existingHz.add(hz); existingPairs.add(pair); lessonsTouched.add(rec.lesson); added++;
+      });
+      DB.imports.unshift({ filename: body.filename || "import", added_words: added, skipped_words: skipped, added_phrases: 0, lesson_label: [...lessonsTouched].slice(0, 3).join(", "), imported_at: today });
+      saveStore(DB);
+      return { added_words: added, skipped_words: skipped, added_phrases: 0 };
+    }
+
+    throw new Error("Không hỗ trợ endpoint: " + path);
+  };
+})();
+"""
+
+EXTRA_MOBILE_AND_SHARE_CSS = r"""
+.share-panel { border: 1.5px solid var(--gold); background: linear-gradient(135deg, var(--gold-soft), var(--surface)); }
+@media (max-width: 768px) {
+  .sidebar { position: fixed; bottom: 0; left: 0; right: 0; top: auto; height: auto; z-index: 90; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-right: none; border-bottom: none; border-top: 1px solid var(--border); box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.08); gap: 0; }
+  .brand, .sidebar-footer { display: none; }
+  .nav { flex-direction: row; justify-content: space-around; gap: 2px; flex-wrap: nowrap; }
+  .nav-item { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 0.65rem; min-width: 0; flex: 1 1 0; text-align: center; }
+  .nav-item > span:not(.nav-icon):not(.nav-badge) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .nav-icon { font-size: 1.15rem; width: auto; }
+  .nav-badge { display: none; }
+  .main { padding: 14px 14px calc(86px + env(safe-area-inset-bottom)); }
+  .topbar h1 { font-size: 1.3rem; }
+  .fc-main-text { font-size: 3.4rem; }
+  .flashcard { min-height: 310px; }
+}
+"""
+
+
+def build(args=None) -> None:
+    if args is None:
+        parser = argparse.ArgumentParser(description="Build standalone single-file HTML & auto-updating PWA.")
+        parser.add_argument("--version", type=str, default=None, help="Set explicit version, e.g. 1.2.0")
+        parser.add_argument("--bump", choices=["major", "minor", "patch"], default=None, help="Auto bump version")
+        parser.add_argument("--note", type=str, default="", help="Changelog notes separated by ';'")
+        parser.add_argument("--update-url", type=str, default=None, help="Hosted PWA base URL (e.g. https://xxx.netlify.app)")
+        args = parser.parse_args()
+
+    DIST_DIR.mkdir(parents=True, exist_ok=True)
+    PWA_DIR.mkdir(parents=True, exist_ok=True)
+
+    if not (ICON_DIR / "icon-192.png").exists():
+        import generate_icons
+        generate_icons.main()
+
+    seed_data = load_live_seed()
+    meta = load_or_update_version(args, vocab_count=len(seed_data["vocab"]))
+    ver = meta["version"]
+    meta_json = json.dumps(meta, ensure_ascii=False).replace("</", "<\\/")
+    seed_json = json.dumps(seed_data, ensure_ascii=False).replace("</", "<\\/")
+
+    icon_192_b64 = base64.b64encode((ICON_DIR / "icon-192.png").read_bytes()).decode("ascii")
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8") + "\n" + EXTRA_MOBILE_AND_SHARE_CSS
+    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+
+    js = js.replace(
+        """async function api(url, options = {}) {
+  const res = await fetch(url, options);
+  const contentType = res.headers.get("content-type") || "";
+  const data = contentType.includes("application/json") ? await res.json() : await res.text();
+  if (!res.ok) {
+    throw new Error((data && data.error) || `Lỗi server (${res.status})`);
+  }
+  return data;
+}""",
+        """async function api(url, options = {}) {
+  return window.__STANDALONE_API__(url, options);
+}""",
+    )
+
+    js = js.replace(
+        """function speakChinese(text) {
+  const clean = String(text || "").replace(/[（(][^）)]*[）)]/g, "").split("/")[0].trim();
+  if (!clean) return;
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio = null;
+  }
+  const url = `/api/tts?text=${encodeURIComponent(clean)}`;
+  const audio = new Audio(url);
+  currentAudio = audio;
+  audio.play().catch(() => {
+    // Fallback to browser SpeechSynthesis if offline/server TTS blocked
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = "zh-CN";
+      utter.rate = 0.9;
+      window.speechSynthesis.speak(utter);
+    }
+  });
+}""",
+        """function speakChinese(text) {
+  const clean = String(text || "").replace(/[（(][^）)]*[）)]/g, "").split("/")[0].trim();
+  if (!clean) return;
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = "zh-CN";
+    utter.rate = 0.88;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const zhVoice = voices.find((v) => /zh[-_]CN/i.test(v.lang)) || voices.find((v) => /zh/i.test(v.lang));
+    if (zhVoice) utter.voice = zhVoice;
+    window.speechSynthesis.speak(utter);
+  } else {
+    toast("Trình duyệt này chưa hỗ trợ đọc giọng nói tiếng Trung.", "info");
+  }
+}""",
+    )
+
+    js = js.replace(
+        "await refreshDashboard();\n})();",
+        """await refreshDashboard();
+  const btnShare = document.getElementById("btn-export-html-share");
+  if (btnShare) btnShare.addEventListener("click", () => {
+    const n = window.exportStandaloneHTML(false);
+    toast(`📦 Đã tạo file HTML (${n} từ) để gửi bạn bè!`, "success");
+  });
+  const btnBackup = document.getElementById("btn-export-html-backup");
+  if (btnBackup) btnBackup.addEventListener("click", () => {
+    const n = window.exportStandaloneHTML(true);
+    toast(`💾 Đã sao lưu file HTML (${n} từ kèm tiến độ)!`, "success");
+  });
+  const csvLink = document.querySelector('a[href="/api/export/csv"]');
+  if (csvLink) csvLink.addEventListener("click", (e) => { e.preventDefault(); window.exportCSVFile(); });
+  if (window.__STANDALONE_MODE__) {
+    const qb = document.getElementById("quick-scan-btn");
+    if (qb) { qb.textContent = "📤 Gửi bạn bè"; qb.onclick = () => { const n = window.exportStandaloneHTML(false); toast(`📦 Đã xuất file HTML (${n} từ)!`, "success"); }; }
+  }
+})();""",
+    )
+
+    share_block = """
+        <div class="panel share-panel">
+          <div class="panel-header">
+            <h2>📤 Xuất 1 file HTML để gửi cho bạn bè cùng học</h2>
+            <span class="pill pill-gold">Dùng ngay trên Điện thoại &amp; Máy tính</span>
+          </div>
+          <p class="muted small">
+            Sau khi thêm từ mới xong, bấm nút bên dưới để đóng gói toàn bộ từ vựng thành <strong>1 file HTML duy nhất</strong>.
+            Khi bạn bè mở bản mới, app <strong>tự gộp từ mới mà không mất tiến độ cũ!</strong>
+          </p>
+          <div class="btn-row">
+            <button class="btn-primary" id="btn-export-html-share">📦 Xuất file gửi bạn bè (không kèm tiến độ của tôi)</button>
+            <button class="btn-secondary" id="btn-export-html-backup">💾 Xuất bản sao lưu (kèm cả tiến độ học)</button>
+          </div>
+        </div>
+        <!-- Import Preview -->"""
+    html = html.replace("        <!-- Import Preview -->", share_block)
+
+    # Remove relative tags so standalone single-file HTML is 100% self-contained
+    for tag in (
+        '  <link rel="manifest" href="manifest.json" />\n',
+        '  <link rel="icon" type="image/png" href="icons/icon-192.png" />\n',
+        '  <link rel="apple-touch-icon" href="icons/icon-192.png" />\n',
+    ):
+        html = html.replace(tag, "")
+    html = html.replace(
+        """  <script>
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  </script>\n""",
+        "",
+    )
+
+    html = html.replace("v1.1.0", f"v{ver}")
+    favicon_tag = f'<link rel="icon" type="image/png" href="data:image/png;base64,{icon_192_b64}" />\n  <link rel="apple-touch-icon" href="data:image/png;base64,{icon_192_b64}" />'
+    html = html.replace('<link rel="stylesheet" href="styles.css" />', f"{favicon_tag}\n  <style>\n{css}\n  </style>")
+    html = html.replace(
+        '<script src="app.js"></script>',
+        (
+            f'<script>window.__APP_META__ = {meta_json};</script>\n'
+            f'  <script id="seed-data" type="application/json">{seed_json}</script>\n'
+            f'  <script>\n{STANDALONE_ADAPTER_JS}\n  </script>\n'
+            f'  <script>\n{js}\n  </script>\n'
+            f'  <script>\n{AUTO_UPDATER_JS}\n  </script>'
+        ),
+    )
+
+    # 1. Standalone single-file HTML
+    out_single = DIST_DIR / "HocTuMoiTiengTrung.html"
+    out_single.write_text(html, encoding="utf-8")
+
+    # 2. Auto-updating PWA bundle
+    pwa_html = html.replace("</head>", '  <link rel="manifest" href="manifest.json" />\n</head>')
+    (PWA_DIR / "index.html").write_text(pwa_html, encoding="utf-8")
+
+    sw_src = (STATIC_DIR / "sw.js").read_text(encoding="utf-8").replace("__CACHE_VERSION__", f"v{ver}")
+    (PWA_DIR / "sw.js").write_text(sw_src, encoding="utf-8")
+    shutil.copy2(STATIC_DIR / "manifest.json", PWA_DIR / "manifest.json")
+    (PWA_DIR / "version.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    (PWA_DIR / "vocab_pack.json").write_text(json.dumps(seed_data, ensure_ascii=False), encoding="utf-8")
+    (PWA_DIR / "icons").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ICON_DIR / "icon-192.png", PWA_DIR / "icons" / "icon-192.png")
+    shutil.copy2(ICON_DIR / "icon-512.png", PWA_DIR / "icons" / "icon-512.png")
+    (PWA_DIR / ".nojekyll").write_text("", encoding="utf-8")
+
+    print(f"[OK] Phiên bản      : v{ver} ({meta['released_at']})")
+    print(f"[OK] Single-file    : {out_single} ({out_single.stat().st_size / 1024:.1f} KB, {len(seed_data['vocab'])} từ)")
+    print(f"[OK] Auto-Update PWA: {PWA_DIR} (version.json + vocab_pack.json + sw.js)")
+    if meta.get("update_url"):
+        print(f"[OK] Update URL     : {meta['update_url']}")
+
+
+if __name__ == "__main__":
+    build()

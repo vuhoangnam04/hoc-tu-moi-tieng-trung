@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Học Từ Mới Tiếng Trung — Chinese Vocab Studio</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#8c1d24" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Học Tiếng Trung" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-seal">汉</div>
+        <div>
+          <div class="brand-title">Học Từ Mới</div>
+          <div class="brand-sub">Trung Ngữ Studio</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">🏠</span>
+          <span>Tổng quan</span>
+        </button>
+        <button class="nav-item" data-view="flashcards">
+          <span class="nav-icon">🃏</span>
+          <span>Flashcard SM-2</span>
+          <span class="nav-badge" id="badge-due">0</span>
+        </button>
+        <button class="nav-item" data-view="quiz">
+          <span class="nav-icon">🎯</span>
+          <span>Trắc nghiệm</span>
+        </button>
+        <button class="nav-item" data-view="typing">
+          <span class="nav-icon">⌨️</span>
+          <span>Nghe &amp; Gõ</span>
+        </button>
+        <button class="nav-item" data-view="vocab">
+          <span class="nav-icon">📚</span>
+          <span>Kho từ vựng</span>
+        </button>
+        <button class="nav-item" data-view="phrases">
+          <span class="nav-icon">💬</span>
+          <span>Cụm từ &amp; Ngữ pháp</span>
+        </button>
+        <button class="nav-item nav-highlight" data-view="import">
+          <span class="nav-icon">📥</span>
+          <span>Nhập file từ mới</span>
+          <span class="nav-badge badge-gold hidden" id="badge-pending">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="btn-ghost btn-sm full-w" id="btn-check-update">🔄 Kiểm tra cập nhật</button>
+        <button class="btn-ghost btn-sm full-w" id="btn-theme">🌙 Chế độ tối</button>
+        <div class="mini-note" id="app-version-label">Phiên bản v1.1.0 • SQLite</div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- Auto-Update Notification Banner -->
+      <div class="update-banner hidden" id="update-banner">
+        <div class="update-banner-body">
+          <div class="update-title">
+            <span class="update-dot"></span>
+            <strong id="update-title-text">Đã có phiên bản mới!</strong>
+          </div>
+          <ul class="update-notes" id="update-notes-list"></ul>
+        </div>
+        <div class="update-banner-actions">
+          <button class="btn-primary btn-sm" id="btn-apply-update">🚀 Cập nhật ngay</button>
+          <button class="btn-ghost btn-sm" id="btn-dismiss-update">Để sau</button>
+        </div>
+      </div>
+
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Tổng quan học tập</h1>
+          <p id="page-sub" class="muted">Tiến độ từ vựng tiếng Trung của bạn</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn-ghost btn-sm" id="topbar-update-btn" title="Kiểm tra phiên bản mới">
+            <span id="topbar-version-badge">v1.1.0</span>
+          </button>
+          <button class="btn-secondary btn-sm" id="quick-scan-btn" title="Quét thư mục import_folder để tự thêm file mới">
+            🔄 Quét file mới
+          </button>
+          <button class="btn-primary btn-sm" data-goto="import">
+            ＋ Thêm file từ mới
+          </button>
+        </div>
+      </header>
+
+      <!-- VIEW: DASHBOARD -->
+      <section class="view active" id="view-dashboard">
+        <div class="stats-grid">
+          <div class="stat-card accent-crimson">
+            <div class="stat-label">Tổng số từ vựng</div>
+            <div class="stat-value" id="stat-total">0</div>
+            <div class="stat-meta" id="stat-lessons-meta">0 bài học</div>
+          </div>
+          <div class="stat-card accent-gold">
+            <div class="stat-label">Cần ôn hôm nay</div>
+            <div class="stat-value" id="stat-due">0</div>
+            <div class="stat-meta">Theo lịch lặp lại SM-2</div>
+          </div>
+          <div class="stat-card accent-jade">
+            <div class="stat-label">Đã thuộc vững</div>
+            <div class="stat-value" id="stat-mastered">0</div>
+            <div class="stat-meta" id="stat-mastered-pct">0% hoàn thành</div>
+          </div>
+          <div class="stat-card accent-ink">
+            <div class="stat-label">Chuỗi ngày học</div>
+            <div class="stat-value" id="stat-streak">0</div>
+            <div class="stat-meta" id="stat-today-meta">Hôm nay: 0 lượt ôn</div>
+          </div>
+        </div>
+
+        <div class="quick-actions-row">
+          <div class="action-banner" data-goto="flashcards">
+            <div class="action-emoji">🃏</div>
+            <div>
+              <h3>Ôn tập Flashcard</h3>
+              <p>Lật thẻ nhớ, nghe phát âm &amp; chấm điểm SM-2</p>
+            </div>
+            <span class="action-arrow">→</span>
+          </div>
+          <div class="action-banner" data-goto="quiz">
+            <div class="action-emoji">🎯</div>
+            <div>
+              <h3>Kiểm tra nhanh</h3>
+              <p>Trắc nghiệm Hán tự, nghĩa Việt &amp; luyện nghe</p>
+            </div>
+            <span class="action-arrow">→</span>
+          </div>
+          <div class="action-banner banner-import" data-goto="import">
+            <div class="action-emoji">📥</div>
+            <div>
+              <h3>Thả file từ mới</h3>
+              <p>PDF, Excel, Word, CSV, TXT, JSON — tự lọc trùng</p>
+            </div>
+            <span class="action-arrow">→</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Danh sách bài học</h2>
+            <span class="muted small">Bấm vào từng bài để học Flashcard ngay</span>
+          </div>
+          <div class="lessons-grid" id="lessons-grid"></div>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Hoạt động 7 ngày qua</h2>
+            </div>
+            <div id="activity-chart" class="activity-chart"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Lịch sử cập nhật file từ mới</h2>
+            </div>
+            <div id="recent-imports" class="import-log-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: FLASHCARDS -->
+      <section class="view" id="view-flashcards">
+        <div class="controls-bar">
+          <select id="fc-lesson"></select>
+          <select id="fc-scope">
+            <option value="due">Cần ôn hôm nay</option>
+            <option value="all">Tất cả từ trong bài</option>
+            <option value="new">Chỉ từ chưa học</option>
+            <option value="learning">Đang học / khó</option>
+            <option value="favorites">Từ đánh dấu sao ⭐</option>
+          </select>
+          <select id="fc-extended">
+            <option value="all">Gồm cả từ mở rộng</option>
+            <option value="main">Chỉ từ chính</option>
+            <option value="extended">Chỉ từ mở rộng</option>
+          </select>
+          <select id="fc-direction">
+            <option value="zh-vi">Mặt trước: Hán tự</option>
+            <option value="vi-zh">Mặt trước: Nghĩa Việt</option>
+          </select>
+          <label class="toggle-chip">
+            <input type="checkbox" id="fc-show-pinyin" checked />
+            <span>Hiện Pinyin</span>
+          </label>
+          <button class="btn-secondary btn-sm" id="fc-shuffle">🔀 Xáo trộn</button>
+        </div>
+
+        <div class="progress-line">
+          <div class="progress-fill" id="fc-progress-fill"></div>
+        </div>
+        <div class="fc-counter" id="fc-counter">0 / 0</div>
+
+        <div id="fc-stage" class="fc-stage">
+          <div class="flashcard" id="flashcard">
+            <div class="fc-face fc-front">
+              <div class="fc-top">
+                <span class="pill" id="fc-front-lesson">Bài 1</span>
+                <div class="fc-top-right">
+                  <button class="icon-btn" id="fc-fav-btn" title="Đánh dấu sao">☆</button>
+                  <button class="icon-btn" id="fc-audio-btn" title="Nghe phát âm (phím A)">🔊</button>
+                </div>
+              </div>
+              <div class="fc-body">
+                <div class="fc-main-text" id="fc-front-text">你好</div>
+                <div class="fc-pinyin" id="fc-front-pinyin">nǐhǎo</div>
+              </div>
+              <div class="fc-hint">Nhấn vào thẻ hoặc phím <kbd>Space</kbd> để lật</div>
+            </div>
+            <div class="fc-face fc-back">
+              <div class="fc-top">
+                <span class="pill pill-gold" id="fc-back-pos">cụm từ</span>
+                <button class="icon-btn" id="fc-audio-btn-back" title="Nghe phát âm (phím A)">🔊</button>
+              </div>
+              <div class="fc-body">
+                <div class="fc-hanzi-sm" id="fc-back-hanzi">你好</div>
+                <div class="fc-pinyin" id="fc-back-pinyin">nǐhǎo</div>
+                <div class="fc-meaning" id="fc-back-meaning">xin chào</div>
+                <div class="fc-notes" id="fc-back-notes"></div>
+              </div>
+              <div class="fc-hint">Chọn mức độ nhớ bên dưới (phím <kbd>1</kbd>–<kbd>4</kbd>)</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="fc-empty" class="empty-state hidden">
+          <div class="empty-emoji">🎉</div>
+          <h3>Không còn thẻ cần ôn trong bộ lọc này!</h3>
+          <p class="muted">Bạn có thể chuyển sang "Tất cả từ trong bài" hoặc chọn bài học khác để tiếp tục luyện.</p>
+          <button class="btn-primary" id="fc-load-all-btn">Học lại tất cả từ</button>
+        </div>
+
+        <div class="rating-row" id="fc-ratings">
+          <button class="rate-btn rate-1" data-rating="1">
+            <strong>Quên</strong><span>Ôn lại ngay • <kbd>1</kbd></span>
+          </button>
+          <button class="rate-btn rate-2" data-rating="2">
+            <strong>Khó</strong><span>1 ngày • <kbd>2</kbd></span>
+          </button>
+          <button class="rate-btn rate-3" data-rating="3">
+            <strong>Tốt</strong><span>Lịch SM-2 • <kbd>3</kbd></span>
+          </button>
+          <button class="rate-btn rate-4" data-rating="4">
+            <strong>Dễ</strong><span>Cách quãng xa • <kbd>4</kbd></span>
+          </button>
+        </div>
+
+        <div class="fc-nav-row">
+          <button class="btn-ghost btn-sm" id="fc-prev">← Thẻ trước</button>
+          <button class="btn-ghost btn-sm" id="fc-flip">🔄 Lật thẻ</button>
+          <button class="btn-ghost btn-sm" id="fc-next">Thẻ sau →</button>
+        </div>
+      </section>
+
+      <!-- VIEW: QUIZ -->
+      <section class="view" id="view-quiz">
+        <div class="controls-bar">
+          <select id="quiz-lesson"></select>
+          <select id="quiz-mode">
+            <option value="zh-vi">Nhìn Hán tự → Chọn nghĩa Việt</option>
+            <option value="vi-zh">Nhìn nghĩa Việt → Chọn Hán tự</option>
+            <option value="audio-vi">Nghe phát âm → Chọn nghĩa Việt</option>
+            <option value="zh-py">Nhìn Hán tự → Chọn Pinyin</option>
+          </select>
+          <select id="quiz-count">
+            <option value="10">10 câu</option>
+            <option value="20" selected>20 câu</option>
+            <option value="30">30 câu</option>
+            <option value="999">Toàn bộ bài</option>
+          </select>
+          <select id="quiz-extended">
+            <option value="all">Gồm cả từ mở rộng</option>
+            <option value="main">Chỉ từ chính</option>
+          </select>
+          <button class="btn-primary btn-sm" id="quiz-start-btn">Bắt đầu</button>
+        </div>
+
+        <div class="panel quiz-panel" id="quiz-box">
+          <div class="quiz-meta">
+            <span id="quiz-progress">Câu 0 / 0</span>
+            <span id="quiz-score">Đúng: 0 • Sai: 0</span>
+          </div>
+          <div class="quiz-prompt">
+            <div class="quiz-sub-label" id="quiz-label">Chọn nghĩa đúng cho từ sau:</div>
+            <div class="quiz-question" id="quiz-question">你好</div>
+            <div class="quiz-pinyin" id="quiz-pinyin">nǐhǎo</div>
+            <button class="btn-secondary btn-sm" id="quiz-audio-btn">🔊 Nghe phát âm</button>
+          </div>
+          <div class="quiz-options" id="quiz-options"></div>
+          <div class="quiz-feedback" id="quiz-feedback"></div>
+          <div class="quiz-footer">
+            <button class="btn-primary hidden" id="quiz-next-btn">Câu tiếp theo →</button>
+          </div>
+        </div>
+
+        <div class="panel quiz-result hidden" id="quiz-result">
+          <div class="empty-emoji">🏆</div>
+          <h2 id="quiz-result-title">Hoàn thành bài kiểm tra!</h2>
+          <p id="quiz-result-summary" class="muted"></p>
+          <div id="quiz-wrong-list" class="wrong-list"></div>
+          <div class="btn-row">
+            <button class="btn-primary" id="quiz-restart-btn">Làm lại</button>
+            <button class="btn-secondary hidden" id="quiz-retry-wrong-btn">Ôn lại câu sai</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: TYPING / LISTENING -->
+      <section class="view" id="view-typing">
+        <div class="controls-bar">
+          <select id="type-lesson"></select>
+          <select id="type-mode">
+            <option value="pinyin">Gõ Pinyin (không cần dấu thanh)</option>
+            <option value="hanzi">Nghe &amp; gõ Hán tự</option>
+          </select>
+          <button class="btn-primary btn-sm" id="type-start-btn">Bắt đầu</button>
+        </div>
+
+        <div class="panel quiz-panel" id="type-box">
+          <div class="quiz-meta">
+            <span id="type-progress">Câu 0 / 0</span>
+            <span id="type-score">Đúng: 0</span>
+          </div>
+          <div class="quiz-prompt">
+            <div class="quiz-sub-label" id="type-label">Gõ Pinyin của từ sau (vd: nihao hoặc nǐhǎo)</div>
+            <div class="quiz-question" id="type-question">你好</div>
+            <div class="muted" id="type-meaning-hint">xin chào</div>
+            <button class="btn-secondary btn-sm" id="type-audio-btn">🔊 Nghe phát âm</button>
+          </div>
+          <form id="type-form" class="type-form">
+            <input type="text" id="type-input" placeholder="Nhập câu trả lời rồi nhấn Enter..." autocomplete="off" />
+            <button type="submit" class="btn-primary">Kiểm tra</button>
+            <button type="button" class="btn-ghost" id="type-skip-btn">Xem đáp án</button>
+          </form>
+          <div class="quiz-feedback" id="type-feedback"></div>
+          <div class="quiz-footer">
+            <button class="btn-primary hidden" id="type-next-btn">Từ tiếp theo →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: VOCABULARY MANAGER -->
+      <section class="view" id="view-vocab">
+        <div class="controls-bar">
+          <input type="text" id="vocab-search" class="search-input" placeholder="🔍 Tìm Hán tự, Pinyin (có/không dấu) hoặc nghĩa..." />
+          <select id="vocab-lesson"></select>
+          <select id="vocab-status">
+            <option value="all">Tất cả trạng thái</option>
+            <option value="new">Mới</option>
+            <option value="learning">Đang học</option>
+            <option value="mastered">Đã thuộc</option>
+          </select>
+          <select id="vocab-extended">
+            <option value="all">Chính &amp; mở rộng</option>
+            <option value="main">Chỉ từ chính</option>
+            <option value="extended">Chỉ mở rộng</option>
+          </select>
+          <label class="toggle-chip">
+            <input type="checkbox" id="vocab-fav-only" />
+            <span>⭐ Sao</span>
+          </label>
+          <button class="btn-primary btn-sm" id="btn-add-word">＋ Thêm 1 từ</button>
+          <a class="btn-secondary btn-sm" href="/api/export/csv">⬇ Xuất CSV</a>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <span id="vocab-count" class="muted">0 từ vựng</span>
+            <button class="btn-ghost btn-sm danger-text" id="btn-reset-progress">↻ Đặt lại tiến độ bài này</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Hán tự</th>
+                  <th>Pinyin</th>
+                  <th>Loại từ</th>
+                  <th>Nghĩa tiếng Việt</th>
+                  <th>Bài học</th>
+                  <th>Trạng thái</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="vocab-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: PHRASES & GRAMMAR -->
+      <section class="view" id="view-phrases">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-subtab="phrases">Cụm từ thông dụng</button>
+          <button class="tab-btn" data-subtab="patterns">Mẫu câu hỏi cốt lõi</button>
+          <button class="tab-btn" data-subtab="grammar">Ngữ pháp trọng tâm</button>
+        </div>
+
+        <div class="subtab-pane active" id="subtab-phrases">
+          <div class="controls-bar">
+            <input type="text" id="phrase-search" class="search-input" placeholder="🔍 Tìm cụm từ..." />
+          </div>
+          <div class="cards-grid" id="phrases-grid"></div>
+        </div>
+
+        <div class="subtab-pane" id="subtab-patterns">
+          <div class="stack-list" id="patterns-list"></div>
+        </div>
+
+        <div class="subtab-pane" id="subtab-grammar">
+          <div class="stack-list" id="grammar-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: IMPORT STUDIO -->
+      <section class="view" id="view-import">
+        <div class="two-col import-top">
+          <!-- Dropzone Upload -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>1. Thả hoặc chọn file từ mới</h2>
+              <span class="pill pill-gold">PDF • Excel • Word • CSV • TXT • JSON</span>
+            </div>
+
+            <div class="dropzone" id="dropzone">
+              <div class="drop-icon">📂</div>
+              <h3>Kéo thả file từ mới vào đây</h3>
+              <p class="muted">hoặc bấm để chọn file trên máy tính</p>
+              <input type="file" id="import-file-input" accept=".pdf,.xlsx,.xlsm,.csv,.tsv,.docx,.txt,.md,.json" hidden />
+            </div>
+
+            <div class="form-grid">
+              <div>
+                <label class="field-label">Tên bài học (để trống nếu file có sẵn "Bài X")</label>
+                <input type="text" id="import-lesson-name" placeholder="VD: Bài 9: Mua quần áo" />
+              </div>
+              <div>
+                <label class="field-label">Xử lý từ trùng lặp</label>
+                <select id="import-dedup-mode">
+                  <option value="hanzi_and_meaning">Bỏ qua nếu trùng cả Hán tự &amp; nghĩa</option>
+                  <option value="hanzi">Bỏ qua nếu đã có Hán tự này</option>
+                  <option value="none">Thêm tất cả (không lọc trùng)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="import-options-row">
+              <label class="toggle-chip" id="ai-parse-wrap">
+                <input type="checkbox" id="import-use-ai" />
+                <span>✨ Dùng Gemini AI bóc tách file lộn xộn</span>
+              </label>
+              <button class="btn-primary" id="btn-parse-file" disabled>Phân tích &amp; Xem trước</button>
+            </div>
+            <div class="muted small" id="ai-status-note"></div>
+          </div>
+
+          <!-- Watch Folder & Quick Paste -->
+          <div class="stack-col">
+            <div class="panel">
+              <div class="panel-header">
+                <h2>2. Thư mục thả file tự động</h2>
+              </div>
+              <p class="muted small">
+                Chép bất kỳ file từ mới nào vào thư mục dưới đây rồi bấm <strong>Quét &amp; Cập nhật ngay</strong>:
+              </p>
+              <code class="path-box" id="import-folder-path">import_folder/</code>
+              <div id="folder-files-list" class="folder-files"></div>
+              <button class="btn-secondary full-w" id="btn-scan-folder">🔄 Quét &amp; Cập nhật ngay</button>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>3. Hoặc dán danh sách từ mới</h2>
+              </div>
+              <textarea id="paste-input" rows="5" placeholder="Mỗi dòng một từ, ví dụ:&#10;喝 | hē | động từ | uống&#10;咖啡 (kāfēi) - cà phê&#10;水 - nước"></textarea>
+              <div class="btn-row mt-8">
+                <button class="btn-primary btn-sm" id="btn-parse-paste">Phân tích văn bản</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Import Preview -->
+        <div class="panel hidden" id="import-preview-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Xem trước kết quả bóc tách</h2>
+              <p class="muted small" id="preview-summary"></p>
+            </div>
+            <div class="btn-row">
+              <button class="btn-ghost btn-sm" id="btn-cancel-preview">Hủy</button>
+              <button class="btn-primary" id="btn-commit-import">✅ Cập nhật từ mới vào app</button>
+            </div>
+          </div>
+          <div class="table-wrap preview-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th><input type="checkbox" id="preview-check-all" checked /></th>
+                  <th>Hán tự</th>
+                  <th>Pinyin</th>
+                  <th>Loại từ</th>
+                  <th>Nghĩa tiếng Việt</th>
+                  <th>Bài học</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody id="preview-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Add/Edit Single Word -->
+  <div class="modal-backdrop hidden" id="word-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">Thêm từ mới</h3>
+        <button class="icon-btn" id="modal-close">✕</button>
+      </div>
+      <form id="word-form" class="modal-body">
+        <input type="hidden" id="wf-id" />
+        <div class="form-grid">
+          <div>
+            <label class="field-label">Hán tự *</label>
+            <input type="text" id="wf-hanzi" required placeholder="VD: 学习" />
+          </div>
+          <div>
+            <label class="field-label">Pinyin</label>
+            <input type="text" id="wf-pinyin" placeholder="VD: xuéxí" />
+          </div>
+          <div>
+            <label class="field-label">Loại từ</label>
+            <input type="text" id="wf-pos" placeholder="VD: động từ" />
+          </div>
+          <div>
+            <label class="field-label">Bài học</label>
+            <input type="text" id="wf-lesson" placeholder="VD: Bài 9" />
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Nghĩa tiếng Việt *</label>
+          <input type="text" id="wf-meaning" required placeholder="VD: học tập" />
+        </div>
+        <div>
+          <label class="field-label">Ghi chú / ví dụ</label>
+          <input type="text" id="wf-notes" placeholder="Tuỳ chọn: trái nghĩa, biến điệu, câu ví dụ..." />
+        </div>
+        <label class="toggle-chip">
+          <input type="checkbox" id="wf-extended" />
+          <span>Là từ mở rộng / bổ sung</span>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" id="modal-cancel">Hủy</button>
+          <button type="submit" class="btn-primary">Lưu từ vựng</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>

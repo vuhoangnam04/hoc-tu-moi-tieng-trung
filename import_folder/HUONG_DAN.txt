@@ -1,0 +1,12 @@
+THƯ MỤC NHẬP TỪ MỚI TỰ ĐỘNG
+=============================
+Hãy thả bất kỳ file từ mới nào vào thư mục này:
+- PDF (.pdf)
+- Excel (.xlsx)
+- Word (.docx)
+- CSV / TSV (.csv, .tsv)
+- Text / Markdown (.txt, .md)
+- JSON (.json)
+
+Sau đó mở app và bấm nút 'Quét thư mục import_folder' ở mục 'Nhập file từ mới'
+(app cũng tự động bỏ qua các từ trùng lặp và các file đã nhập trước đó).

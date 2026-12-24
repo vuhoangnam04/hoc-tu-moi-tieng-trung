@@ -1,0 +1,15 @@
+# Python & local runtime
+__pycache__/
+*.pyc
+.env
+*.log
+
+# Personal database & audio cache (keep seed_hsk1.json!)
+data/vocab.db
+data/vocab.db-*
+data/tts_cache/
+
+# PyInstaller temp build artifacts
+build/
+*.spec
+dist/*.exe
