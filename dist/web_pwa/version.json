@@ -1,11 +1,9 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "released_at": "2026-12-24",
   "notes": [
-    "Bỏ pinyin ở phần trắc nghiệm",
-    "Thêm luyện phản xạ AI đặt câu & trả lời bằng giọng nói",
-    "Tự động phân loại danh từ, động từ, trợ từ, lượng từ, cụm danh từ/cụm động từ khi nhập file",
-    "Thêm luyện phát âm có loa nghe mẫu, mic đọc lại & chấm điểm sai/đúng từng chữ"
+    "Sửa hiển thị trạng thái Online / Offline tự động theo kết nối mạng thực tế",
+    "Tự cập nhật trạng thái ngay khi bật hoặc tắt Wi-Fi / 4G"
   ],
   "update_url": "https://vuhoangnam04.github.io/hoc-tu-moi-tieng-trung",
   "download_file": "HocTuMoiTiengTrung.html",

@@ -1724,5 +1724,16 @@ Hãy hướng dẫn ngắn gọn, thực tế cách sửa thanh điệu / thanh 
 (async function boot() {
   initTheme();
   wireEvents();
+  const updateNetBadge = () => {
+    if (window.__STANDALONE_MODE__) return;
+    const lbl = $("app-version-label");
+    if (!lbl) return;
+    const on = typeof navigator.onLine === "boolean" ? navigator.onLine : true;
+    const vText = $("topbar-version-badge")?.textContent || "v1.2.1";
+    lbl.innerHTML = `Phiên bản ${escapeHtml(vText)} • <span class="net-status ${on ? "online" : "offline"}"><span class="net-dot"></span>${on ? "Online" : "Offline"}</span>`;
+  };
+  updateNetBadge();
+  window.addEventListener("online", updateNetBadge);
+  window.addEventListener("offline", updateNetBadge);
   await refreshDashboard();
 })();

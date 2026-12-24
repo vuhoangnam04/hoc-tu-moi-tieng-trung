@@ -153,6 +153,10 @@ html, body {
 
 .sidebar-footer { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
 .mini-note { font-size: 0.74rem; color: var(--muted); text-align: center; }
+.net-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.net-status.online { color: var(--jade); }
+.net-status.offline { color: var(--danger); }
+.net-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
 
 /* Main */
 .main { padding: 24px 32px 48px; max-width: 1280px; width: 100%; margin: 0 auto; }

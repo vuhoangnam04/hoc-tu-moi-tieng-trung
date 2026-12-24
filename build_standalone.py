@@ -158,10 +158,13 @@ AUTO_UPDATER_JS = r"""
     banner.classList.remove("hidden");
   }
 
-  function setVersionBadges() {
+  function setVersionBadges(forceOnline = null) {
     const vText = `v${APP_META.version}`;
+    const isOnline = forceOnline !== null ? !!forceOnline : (typeof navigator.onLine === "boolean" ? navigator.onLine : true);
     const lbl = document.getElementById("app-version-label");
-    if (lbl) lbl.textContent = `Phiên bản ${vText} • Offline`;
+    if (lbl) {
+      lbl.innerHTML = `Phiên bản ${vText} • <span class="net-status ${isOnline ? "online" : "offline"}"><span class="net-dot"></span>${isOnline ? "Online" : "Offline"}</span>`;
+    }
     const topBadge = document.getElementById("topbar-version-badge");
     if (topBadge) topBadge.textContent = vText;
   }
@@ -219,6 +222,7 @@ AUTO_UPDATER_JS = r"""
     try {
       const res = await fetch(`${verUrl}?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
+      setVersionBadges(true);
       const remote = await res.json();
       const hasNewer = cmpVer(remote.version, APP_META.version) > 0;
       if (hasNewer || waitingWorker) {
@@ -235,6 +239,7 @@ AUTO_UPDATER_JS = r"""
       }
       return false;
     } catch {
+      setVersionBadges(navigator.onLine);
       if (waitingWorker) {
         showUpdateBanner({ version: "mới", notes: ["Đã tải xong bản cập nhật. Bấm nút để áp dụng ngay."] });
         return true;
@@ -318,10 +323,18 @@ AUTO_UPDATER_JS = r"""
 
   document.addEventListener("DOMContentLoaded", () => {
     setVersionBadges();
+    window.addEventListener("online", () => {
+      setVersionBadges(true);
+      checkForUpdates(false);
+    });
+    window.addEventListener("offline", () => setVersionBadges(false));
     // Auto check shortly after boot, when returning to app, and every 30 minutes
     setTimeout(() => checkForUpdates(false), 1800);
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") checkForUpdates(false);
+      if (document.visibilityState === "visible") {
+        setVersionBadges();
+        checkForUpdates(false);
+      }
     });
     setInterval(() => checkForUpdates(false), 30 * 60 * 1000);
   });
