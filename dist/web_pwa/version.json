@@ -1,11 +1,12 @@
 {
-  "version": "1.2.3",
-  "released_at": "2026-12-24",
+  "version": "1.3.1",
+  "released_at": "2026-12-30",
   "notes": [
-    "Chấm điểm Phản xạ AI chặt chẽ & chính xác hơn (không còn chấm đúng khi chỉ nói 1 chữ '你'/'我' hoặc lặp lại câu hỏi)",
-    "Bao gồm bản sửa lỗi TDZ & tự hiện Pinyin + nghĩa ở Luyện phát âm"
+    "Xem trước kết quả nhập file tách rõ 3 tab đích: Kho từ vựng / Cụm từ thông dụng / Mẫu câu hỏi & Ngữ pháp",
+    "Thêm nút chuyển nhanh → Cụm từ / → Từ vựng và tùy chọn ⚡ Tự nhập thẳng vào đúng mục",
+    "Tự tách từng từ mở rộng dạng A / B / C và giữ lại toàn bộ bảng Lượng từ / Từ phụ (PHẦN V) vào mục Ngữ pháp"
   ],
   "update_url": "https://vuhoangnam04.github.io/hoc-tu-moi-tieng-trung",
   "download_file": "HocTuMoiTiengTrung.html",
-  "vocab_count": 245
+  "vocab_count": 278
 }

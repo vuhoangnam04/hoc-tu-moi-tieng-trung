@@ -631,31 +631,87 @@ STANDALONE_ADAPTER_JS = r"""
     const re = /([\u4e00-\u9fff\s/]+?)\s*[（(]([^）)]+)[）)]/g;
     let m;
     while ((m = re.exec(text)) !== null) {
-      const hz = m[1].replace(/^[\s,;、。.]+|[\s,;、。.]+$/g, "");
-      if (!CJK_RE.test(hz)) continue;
+      const hzRaw = m[1].replace(/^[\s,;、。.]+|[\s,;、。.]+$/g, "");
+      if (!CJK_RE.test(hzRaw)) continue;
       const inner = m[2].trim();
       const parts = inner.split(/\s*[–—\-:]\s*/);
-      const py = parts.length >= 2 ? parts[0].trim() : "";
-      const mg = parts.length >= 2 ? parts.slice(1).join(" - ").trim() : inner;
-      res.push({ hanzi: hz, pinyin: py, pos: "mở rộng", meaning: mg, lesson, is_extended: true });
+      const hasPy = parts.length >= 2 && !VI_ACCENT_RE.test(parts[0]);
+      const pyRaw = hasPy ? parts[0].trim() : "";
+      const mgRaw = hasPy ? parts.slice(1).join(" - ").trim() : inner;
+      const hzList = hzRaw.split("/").map((x) => x.trim()).filter((x) => CJK_RE.test(x));
+      const mgList = mgRaw.split("/").map((x) => x.trim());
+      const pyList = pyRaw ? pyRaw.split("/").map((x) => x.trim()) : [];
+      if (hzList.length > 1 && hzList.length === mgList.length) {
+        hzList.forEach((hz, i) => res.push({ hanzi: hz, pinyin: pyList[i] || "", pos: "mở rộng", meaning: mgList[i], lesson, is_extended: true }));
+      } else {
+        res.push({ hanzi: hzRaw, pinyin: pyRaw, pos: "mở rộng", meaning: mgRaw, lesson, is_extended: true });
+      }
     }
     return res;
   }
 
-  function parseFreeText(text, defaultLesson) {
+  const GRAMMAR_PROSE_RE = /^(?:câu\s+hỏi|trật\s+tự|trợ\s+tự|phó\s+từ|câu\s+chữ|câu\s+liên\s+động|câu\s+tồn\s+hiện|phân\s+biệt|biến\s+điệu|cách\s+dùng|công\s+thức|ví\s+dụ|vd\s*[:：]|hỏi\s+sự|hỏi\s+vị|hỏi\s+thời|hỏi\s+kế|hỏi\s+xác|lưu\s+ý|phần\s+[ivx]+)/i;
+  const VI_ACCENT_RE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/gi;
+
+  function isProseNotWordJS(text) {
+    const s = String(text || "").trim();
+    if (!s) return true;
+    if (GRAMMAR_PROSE_RE.test(s)) return true;
+    const accents = (s.match(VI_ACCENT_RE) || []).length;
+    if (s.length > 22 && accents >= 3) return true;
+    if (s.includes(":") && accents >= 2) return true;
+    return false;
+  }
+
+  function detectSectionJS(line) {
+    const s = String(line || "").trim();
+    const su = s.toUpperCase();
+    if (/^PHẦN\s+I[\.\s:]/.test(su)) return { sec: "vocab", lesson: null };
+    if (/^PHẦN\s+II[\.\s:]/.test(su)) return { sec: "phrase", lesson: null };
+    if (/^PHẦN\s+III[\.\s:]/.test(su)) return { sec: "pattern", lesson: null };
+    if (/^PHẦN\s+IV[\.\s:]/.test(su)) return { sec: "grammar", lesson: null };
+    if (/^PHẦN\s+V[\.\s:]/.test(su)) return { sec: "grammar", lesson: null };
+    const mVi = s.match(/^PHẦN\s+VI[\.\s:].*?(Bài\s*\d+\s*[:：].+)$/i);
+    if (mVi) return { sec: "vocab", lesson: mVi[1].trim() };
+    if (/^\d+[\.\)]\s*Từ\s+mới/i.test(s)) return { sec: "vocab", lesson: null };
+    if (/^\d+[\.\)]\s*Cụm\s+từ/i.test(s)) return { sec: "phrase", lesson: null };
+    if (/^\d+[\.\)]\s*(?:Các\s+dạng\s+)?câu\s+hỏi/i.test(s)) return { sec: "pattern", lesson: null };
+    if (/^\d+[\.\)]\s*Ngữ\s+pháp/i.test(s)) return { sec: "grammar", lesson: null };
+    if (/^\d+[\.\)]\s*(?:Lượng\s+từ|Trợ\s+từ|Phó\s+từ|Giới\s+từ|Phương\s+vị)/i.test(s)) return { sec: "grammar", lesson: null };
+    return null;
+  }
+
+  function parseFreeTextStructured(text, defaultLesson) {
     const words = [];
+    const phrases = [];
+    const grammar = [];
     let curLesson = defaultLesson || "Từ mới nhập vào";
+    let secMode = "vocab";
     let mdRows = [];
     const flushMd = () => {
       if (mdRows.length) {
         const clean = mdRows.filter((r) => !r.every((c) => /^:?-+:?$/.test(c.trim())));
-        words.push(...rowsToWords(clean, curLesson));
+        if (secMode === "vocab") {
+          words.push(...rowsToWords(clean, curLesson).filter((w) => !isProseNotWordJS(w.hanzi)));
+        } else if (secMode === "phrase") {
+          clean.forEach((r) => {
+            if (r.length >= 4 && CJK_RE.test(r[1])) phrases.push({ category: r[0] || curLesson, hanzi: r[1], pinyin: r[2] || "", meaning: r[3] || "" });
+            else if (r.length >= 3 && CJK_RE.test(r[0])) phrases.push({ category: curLesson, hanzi: r[0], pinyin: r[1] || "", meaning: r[2] || "" });
+          });
+        }
         mdRows = [];
       }
     };
     text.split(/\r?\n/).forEach((raw) => {
       const line = raw.trim();
       if (!line) { flushMd(); return; }
+      const secHit = detectSectionJS(line);
+      if (secHit) {
+        flushMd();
+        secMode = secHit.sec;
+        if (secHit.lesson) curLesson = secHit.lesson;
+        return;
+      }
       if (line.startsWith("|") && line.endsWith("|")) {
         mdRows.push(line.slice(1, -1).split("|").map((c) => c.trim()));
         return;
@@ -663,35 +719,66 @@ STANDALONE_ADAPTER_JS = r"""
       flushMd();
       if (LESSON_RE.test(line) && !line.includes("\t") && !line.includes("|")) {
         curLesson = line.replace(/\s*[（(][^）)]+[）)]\s*$/, "").trim();
+        secMode = "vocab";
+        return;
+      }
+      const cleanBullet = line.replace(/^(?:\d+[\.\)]\s*|[-•*+]\s+)/, "").trim();
+      // Route pattern / grammar sections OR Vietnamese grammar prose directly into grammar!
+      if (secMode === "pattern" || secMode === "grammar" || isProseNotWordJS(cleanBullet.split(/[|:\t]/)[0])) {
+        if ((secMode === "pattern" || secMode === "grammar" || GRAMMAR_PROSE_RE.test(cleanBullet)) && cleanBullet.includes(":")) {
+          const idx = cleanBullet.indexOf(":");
+          const title = cleanBullet.slice(0, idx).trim();
+          const content = cleanBullet.slice(idx + 1).trim();
+          if (title.length >= 4 && content.length >= 4) {
+            grammar.push({ item_type: secMode === "pattern" || /^câu hỏi/i.test(title) ? "pattern" : "grammar", title, pattern: "", content });
+          }
+        } else if (secMode === "grammar" && line.includes("|")) {
+          const cols = line.split("|").map((c) => c.trim()).filter(Boolean);
+          const hdrJoin = cols.join(" ").toLowerCase();
+          if (cols.length >= 3 && CJK_RE.test(cols[0]) && !/phạm vi sử dụng|cách dùng|ý nghĩa \/ sắc thái|ví dụ/.test(hdrJoin)) {
+            const title = `[Từ phụ / Ngữ pháp] ${cols[0]}${cols[1] ? ` (${cols[1]})` : ""}`;
+            const content = cols.slice(2).join(" — ");
+            grammar.push({ item_type: "grammar", title, pattern: "", content });
+          }
+        }
+        return;
+      }
+      if (secMode === "phrase") {
+        const parts = line.includes("|") ? line.split("|").map((p) => p.trim()) : line.includes("\t") ? line.split("\t").map((p) => p.trim()) : [];
+        if (parts.length >= 4 && CJK_RE.test(parts[1])) phrases.push({ category: parts[0] || curLesson, hanzi: parts[1], pinyin: parts[2] || "", meaning: parts[3] || "" });
+        else if (parts.length >= 3 && CJK_RE.test(parts[0])) phrases.push({ category: curLesson, hanzi: parts[0], pinyin: parts[1] || "", meaning: parts[2] || "" });
         return;
       }
       const em = line.match(EXT_RE);
       if (em) { words.push(...parseExtended(em[1], curLesson)); return; }
-      const clean = line.replace(/^(?:\d+[\.\)]\s*|[-•*+]\s+)/, "").trim();
-      if (!CJK_RE.test(clean)) return;
-      const pm = clean.match(/^([\u4e00-\u9fff\s/·,]+?)\s*[（(]([^）)]+)[）)]\s*[-–—:=|]\s*(.+)$/);
-      if (pm) {
+      if (!CJK_RE.test(cleanBullet)) return;
+      const pm = cleanBullet.match(/^([\u4e00-\u9fff\s/·,]+?)\s*[（(]([^）)]+)[）)]\s*[-–—:=|]\s*(.+)$/);
+      if (pm && !isProseNotWordJS(pm[1])) {
         words.push({ hanzi: pm[1].trim(), pinyin: pm[2].trim(), pos: "", meaning: pm[3].trim(), lesson: curLesson, is_extended: false });
         return;
       }
       let parts = [];
       for (const sep of ["\t", "|", ";"]) {
-        if (clean.includes(sep)) { parts = clean.split(sep).map((p) => p.trim()); break; }
+        if (cleanBullet.includes(sep)) { parts = cleanBullet.split(sep).map((p) => p.trim()); break; }
       }
-      if (!parts.length) parts = clean.split(/\s+(?:[-–—]|:)\s+/).map((p) => p.trim()).filter(Boolean);
-      if (parts.length < 2 && clean.includes(",") && CJK_RE.test(clean.split(",")[0])) parts = clean.split(",").map((p) => p.trim());
-      if (parts.length >= 4 && CJK_RE.test(parts[0])) {
+      if (!parts.length) parts = cleanBullet.split(/\s+(?:[-–—]|:)\s+/).map((p) => p.trim()).filter(Boolean);
+      if (parts.length < 2 && cleanBullet.includes(",") && CJK_RE.test(cleanBullet.split(",")[0])) parts = cleanBullet.split(",").map((p) => p.trim());
+      if (parts.length >= 4 && CJK_RE.test(parts[0]) && !isProseNotWordJS(parts[0])) {
         words.push({ hanzi: parts[0], pinyin: parts[1], pos: parts[2], meaning: parts[3], lesson: curLesson, notes: parts[4] || "", is_extended: false });
-      } else if (parts.length === 3 && CJK_RE.test(parts[0])) {
+      } else if (parts.length === 3 && CJK_RE.test(parts[0]) && !isProseNotWordJS(parts[0])) {
         words.push({ hanzi: parts[0], pinyin: parts[1], pos: "", meaning: parts[2], lesson: curLesson, is_extended: false });
-      } else if (parts.length === 2 && CJK_RE.test(parts[0]) && parts[1]) {
+      } else if (parts.length === 2 && CJK_RE.test(parts[0]) && parts[1] && !isProseNotWordJS(parts[0])) {
         words.push({ hanzi: parts[0], pinyin: "", pos: "", meaning: parts[1], lesson: curLesson, is_extended: false });
-      } else if (clean.includes("(") || clean.includes("（")) {
-        words.push(...parseExtended(clean, curLesson));
+      } else if (cleanBullet.includes("(") || cleanBullet.includes("（")) {
+        words.push(...parseExtended(cleanBullet, curLesson).filter((w) => !isProseNotWordJS(w.hanzi)));
       }
     });
     flushMd();
-    return words;
+    return { words, phrases, grammar };
+  }
+
+  function parseFreeText(text, defaultLesson) {
+    return parseFreeTextStructured(text, defaultLesson).words;
   }
 
   // ── Smart Client-Side Chinese POS & Phrase Auto-Classifier ──
@@ -792,21 +879,46 @@ STANDALONE_ADAPTER_JS = r"""
     return { words: enriched, phrases, pos_summary };
   }
 
-  // Upgrade any legacy abbreviated/blank POS labels AFTER classifier constants are initialized (avoids TDZ!)
-  (function upgradeLegacyPOS() {
-    let fixedPos = 0;
+  // Upgrade any legacy abbreviated/blank POS labels AND clean out any grammar/question prose that accidentally leaked into DB.words!
+  (function upgradeAndSanitizeDB() {
+    let changed = false;
     const existingPh = new Set(DB.phrases.map((p) => p.hanzi));
+    const existingGr = new Set(DB.grammar.map((g) => g.title));
+    const keptWords = [];
     DB.words.forEach((w) => {
+      if (isProseNotWordJS(w.hanzi)) {
+        // Move leaked question/grammar row into DB.grammar cleanly
+        const title = String(w.hanzi || "").slice(0, 140);
+        const content = [w.pinyin, w.meaning].filter(Boolean).join(" | ");
+        const item_type = /^câu hỏi/i.test(title) ? "pattern" : "grammar";
+        if (title && content && !existingGr.has(title)) {
+          DB.grammar.push({ id: DB.grammar.length + 1, item_type, title, pattern: "", content });
+          existingGr.add(title);
+        }
+        changed = true;
+        return;
+      }
+      // Clean merged "A / B" duplicate rows from old extended parser when individual words already exist
+      if (w.hanzi.includes(" / ") && w.is_extended && w.lesson === "Bài 9") {
+        changed = true;
+        return;
+      }
       if (!w.pos || w.pos === "mở rộng" || w.pos === "dt / đt" || w.pos === "giới/đt") {
         const np = classifyEntryJS(w.hanzi, w.meaning, w.pos, w.pinyin);
-        if (np !== w.pos) { w.pos = np; fixedPos++; }
+        if (np !== w.pos) { w.pos = np; changed = true; }
         if (isPhrasePosJS(np) && !existingPh.has(w.hanzi)) {
           DB.phrases.push({ id: DB.phrases.length + 1, category: phraseCatJS(np), hanzi: w.hanzi, pinyin: w.pinyin || "", meaning: w.meaning });
           existingPh.add(w.hanzi);
+          changed = true;
         }
       }
+      keptWords.push(w);
     });
-    if (fixedPos > 0) saveStore(DB);
+    if (keptWords.length !== DB.words.length) {
+      DB.words = keptWords;
+      changed = true;
+    }
+    if (changed) saveStore(DB);
   })();
 
   function annotateDuplicates(words, dedupMode) {
@@ -832,28 +944,32 @@ STANDALONE_ADAPTER_JS = r"""
     const ext = "." + (file.name.split(".").pop() || "").toLowerCase();
     const stem = file.name.replace(/\.[^.]+$/, "");
     const fallbackLesson = defaultLesson || `Từ mới: ${stem}`;
-    let words = [];
+    let words = [], extraPhrases = [], grammar = [];
 
     if (ext === ".json") {
       const data = JSON.parse(await file.text());
       const arr = Array.isArray(data) ? data : (data.vocab || data.words || []);
-      words = arr.filter((x) => x && x.hanzi && x.meaning).map((x) => ({ ...x, lesson: x.lesson || fallbackLesson }));
+      words = arr.filter((x) => x && x.hanzi && x.meaning && !isProseNotWordJS(x.hanzi)).map((x) => ({ ...x, lesson: x.lesson || fallbackLesson }));
+      extraPhrases = Array.isArray(data.phrases) ? data.phrases : [];
+      grammar = [...(data.question_patterns || []).map((q) => ({ item_type: "pattern", title: q.title, pattern: q.pattern || "", content: q.examples || q.content || "" })), ...(data.grammar_notes || []).map((g) => ({ item_type: "grammar", title: g.title, pattern: "", content: g.content || "" }))];
     } else if (ext === ".csv" || ext === ".tsv") {
-      words = rowsToWords(parseCsvRows(await file.text()), fallbackLesson);
+      words = rowsToWords(parseCsvRows(await file.text()), fallbackLesson).filter((w) => !isProseNotWordJS(w.hanzi));
     } else if (ext === ".txt" || ext === ".md") {
-      words = parseFreeText(await file.text(), fallbackLesson);
+      const st = parseFreeTextStructured(await file.text(), fallbackLesson);
+      words = st.words; extraPhrases = st.phrases; grammar = st.grammar;
     } else if (ext === ".xlsx" || ext === ".xls" || ext === ".xlsm") {
       await loadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
       const wb = window.XLSX.read(await file.arrayBuffer(), { type: "array" });
       wb.SheetNames.forEach((sn) => {
         const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: "" });
         const ln = defaultLesson || (wb.SheetNames.length > 1 || !/^sheet\d*$/i.test(sn) ? sn : fallbackLesson);
-        words.push(...rowsToWords(rows, ln));
+        words.push(...rowsToWords(rows, ln).filter((w) => !isProseNotWordJS(w.hanzi)));
       });
     } else if (ext === ".docx") {
       await loadScript("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js");
       const result = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-      words = parseFreeText(result.value || "", fallbackLesson);
+      const st = parseFreeTextStructured(result.value || "", fallbackLesson);
+      words = st.words; extraPhrases = st.phrases; grammar = st.grammar;
     } else if (ext === ".pdf") {
       await loadScript("https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js");
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
@@ -874,11 +990,14 @@ STANDALONE_ADAPTER_JS = r"""
         });
         fullText += "\n";
       }
-      words = parseFreeText(fullText, fallbackLesson);
+      const st = parseFreeTextStructured(fullText, fallbackLesson);
+      words = st.words; extraPhrases = st.phrases; grammar = st.grammar;
     } else {
       throw new Error(`Chưa hỗ trợ định dạng '${ext}'. Hãy dùng PDF, Excel (.xlsx), Word (.docx), CSV, TXT, MD hoặc JSON.`);
     }
-    return { filename: file.name, file_hash: `${file.name}-${file.size}`, ...annotateDuplicates(words, dedupMode) };
+    const ann = annotateDuplicates(words, dedupMode);
+    const mergedPhrases = [...extraPhrases, ...ann.phrases.filter((p) => !extraPhrases.some((e) => e.hanzi === p.hanzi))];
+    return { filename: file.name, file_hash: `${file.name}-${file.size}`, ...ann, phrases: mergedPhrases, grammar };
   }
 
   window.exportStandaloneHTML = function (includeProgress = false) {
@@ -1076,7 +1195,10 @@ STANDALONE_ADAPTER_JS = r"""
     }
     if (path === "/api/import/preview-text" && method === "POST") {
       const body = JSON.parse(options.body || "{}");
-      return { filename: "Văn bản dán trực tiếp", file_hash: "", ...annotateDuplicates(parseFreeText(body.text || "", body.default_lesson || "Từ mới tự dán"), body.dedup_mode || "hanzi_and_meaning") };
+      const st = parseFreeTextStructured(body.text || "", body.default_lesson || "Từ mới tự dán");
+      const ann = annotateDuplicates(st.words, body.dedup_mode || "hanzi_and_meaning");
+      const mergedPh = [...st.phrases, ...ann.phrases.filter((p) => !st.phrases.some((e) => e.hanzi === p.hanzi))];
+      return { filename: "Văn bản dán trực tiếp", file_hash: "", ...ann, phrases: mergedPh, grammar: st.grammar };
     }
     if (path === "/api/import/commit" && method === "POST") {
       const body = JSON.parse(options.body || "{}");
@@ -1084,11 +1206,12 @@ STANDALONE_ADAPTER_JS = r"""
       const existingHz = new Set(DB.words.map((w) => w.hanzi));
       const existingPairs = new Set(DB.words.map((w) => `${w.hanzi}|${w.meaning_plain}`));
       const existingPh = new Set(DB.phrases.map((p) => p.hanzi));
-      let added = 0, skipped = 0, addedPh = 0;
+      const existingGr = new Set(DB.grammar.map((g) => g.title));
+      let added = 0, skipped = 0, addedPh = 0, addedGr = 0;
       const lessonsTouched = new Set();
       (body.words || []).forEach((w) => {
         const hz = String(w.hanzi || "").trim(), mg = String(w.meaning || "").trim();
-        if (!hz || !mg) { skipped++; return; }
+        if (!hz || !mg || isProseNotWordJS(hz)) { skipped++; return; }
         const pair = `${hz}|${stripPlain(mg)}`;
         if (dedupMode === "hanzi" && existingHz.has(hz)) { skipped++; return; }
         if (dedupMode === "hanzi_and_meaning" && existingPairs.has(pair)) { skipped++; return; }
@@ -1106,9 +1229,15 @@ STANDALONE_ADAPTER_JS = r"""
           existingPh.add(p.hanzi); addedPh++;
         }
       });
+      (body.grammar || []).forEach((g) => {
+        if (g.title && g.content && !existingGr.has(g.title)) {
+          DB.grammar.push({ id: DB.grammar.length + 1, item_type: g.item_type === "pattern" ? "pattern" : "grammar", title: g.title, pattern: g.pattern || "", content: g.content });
+          existingGr.add(g.title); addedGr++;
+        }
+      });
       DB.imports.unshift({ filename: body.filename || "import", added_words: added, skipped_words: skipped, added_phrases: addedPh, lesson_label: [...lessonsTouched].slice(0, 3).join(", "), imported_at: today });
       saveStore(DB);
-      return { added_words: added, skipped_words: skipped, added_phrases: addedPh };
+      return { added_words: added, skipped_words: skipped, added_phrases: addedPh, added_grammar: addedGr };
     }
 
     throw new Error("Không hỗ trợ endpoint: " + path);

@@ -262,17 +262,19 @@ def api_import_commit():
     data = request.get_json(force=True) or {}
     words = data.get("words", [])
     phrases = data.get("phrases", [])
+    grammar = data.get("grammar", [])
     filename = str(data.get("filename", "import")).strip()
     file_hash = str(data.get("file_hash", "")).strip()
     dedup_mode = str(data.get("dedup_mode", "hanzi_and_meaning"))
     default_lesson = str(data.get("default_lesson", "")).strip()
 
-    if not words and not phrases:
+    if not words and not phrases and not grammar:
         return jsonify({"error": "Không có từ mới nào để nhập."}), 400
 
     result = db.bulk_import(
         words=words,
         phrases=phrases,
+        grammar=grammar,
         filename=filename,
         file_hash=file_hash,
         dedup_mode=dedup_mode,
@@ -330,6 +332,7 @@ def api_import_folder_scan():
             res = db.bulk_import(
                 words=parsed["words"],
                 phrases=parsed["phrases"],
+                grammar=parsed.get("grammar", []),
                 filename=p.name,
                 file_hash=h,
                 dedup_mode=dedup_mode,

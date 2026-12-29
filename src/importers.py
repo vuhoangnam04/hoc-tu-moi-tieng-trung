@@ -60,6 +60,85 @@ def _detect_column_map(header_row: list[str]) -> dict[str, int]:
     return mapping
 
 
+GRAMMAR_PROSE_RE = re.compile(
+    r"^(?:câu\s+hỏi|trật\s+tự|trợ\s+tự|phó\s+từ|câu\s+chữ|câu\s+liên\s+động|câu\s+tồn\s+hiện|"
+    r"phân\s+biệt|biến\s+điệu|cách\s+dùng|công\s+thức|ví\s+dụ|vd\s*[:：]|hỏi\s+sự|hỏi\s+vị|"
+    r"hỏi\s+thời|hỏi\s+kế|hỏi\s+xác|lưu\s+ý|phần\s+[ivx]+)",
+    re.IGNORECASE,
+)
+VI_ACCENT_RE = re.compile(r"[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]", re.IGNORECASE)
+
+
+def _is_prose_not_word(text: str) -> bool:
+    s = (text or "").strip()
+    if not s:
+        return True
+    if GRAMMAR_PROSE_RE.match(s):
+        return True
+    # Long Vietnamese explanation mixed with CJK is grammar/pattern prose, never a vocab word
+    if len(s) > 22 and len(VI_ACCENT_RE.findall(s)) >= 3:
+        return True
+    if ":" in s and len(VI_ACCENT_RE.findall(s)) >= 2:
+        return True
+    return False
+
+
+def _detect_section(line: str) -> tuple[str | None, str | None]:
+    """Return (section_type, optional_lesson_name) if line is a section header."""
+    s = line.strip()
+    su = s.upper()
+    # PHẦN headings
+    if re.match(r"^PHẦN\s+I[\.\s:]", su):
+        return "vocab", None
+    if re.match(r"^PHẦN\s+II[\.\s:]", su):
+        return "phrase", None
+    if re.match(r"^PHẦN\s+III[\.\s:]", su):
+        return "pattern", None
+    if re.match(r"^PHẦN\s+IV[\.\s:]", su):
+        return "grammar", None
+    if re.match(r"^PHẦN\s+V[\.\s:]", su):
+        return "grammar", None
+    m_vi = re.match(r"^PHẦN\s+VI[\.\s:].*?(Bài\s*\d+\s*[:：].+)$", s, re.IGNORECASE)
+    if m_vi:
+        return "vocab", m_vi.group(1).strip()
+    # Numbered subsections inside a lesson
+    if re.match(r"^\d+[\.\)]\s*Từ\s+mới", s, re.IGNORECASE):
+        return "vocab", None
+    if re.match(r"^\d+[\.\)]\s*Cụm\s+từ", s, re.IGNORECASE):
+        return "phrase", None
+    if re.match(r"^\d+[\.\)]\s*(?:Các\s+dạng\s+)?câu\s+hỏi", s, re.IGNORECASE):
+        return "pattern", None
+    if re.match(r"^\d+[\.\)]\s*Ngữ\s+pháp", s, re.IGNORECASE):
+        return "grammar", None
+    if re.match(r"^\d+[\.\)]\s*(?:Lượng\s+từ|Trợ\s+từ|Phó\s+từ|Giới\s+từ|Phương\s+vị)", s, re.IGNORECASE):
+        return "grammar", None
+    return None, None
+
+
+def _parse_grammar_ref_table(rows: list[list[Any]], section_label: str = "Ngữ pháp / Từ phụ") -> list[dict[str, Any]]:
+    """Convert PHẦN V-style reference tables (Lượng từ / Trợ từ / Phó từ / Phương vị từ) into grammar_items."""
+    cleaned_rows = [[_clean_cell(c) for c in r] for r in rows if r and any(_clean_cell(c) for c in r)]
+    if len(cleaned_rows) < 2:
+        return []
+    header = cleaned_rows[0]
+    h0 = header[0].strip() if header else ""
+    group_label = h0 if h0 and len(h0) <= 30 else section_label
+    items: list[dict[str, Any]] = []
+    for row in cleaned_rows[1:]:
+        if len(row) < 2 or not any(row):
+            continue
+        term = row[0]
+        if not _has_cjk(term):
+            continue
+        pinyin = row[1] if len(row) >= 2 else ""
+        desc = " — ".join(c for c in row[2:] if c)
+        if not desc:
+            continue
+        title = f"[{group_label}] {term}" + (f" ({pinyin})" if pinyin else "")
+        items.append({"item_type": "grammar", "title": title, "pattern": "", "content": desc})
+    return items
+
+
 def _parse_table_rows(rows: list[list[Any]], default_lesson: str = "", default_topic: str = "") -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Convert raw table rows (first row may be a header) into vocab or phrase dicts."""
     words: list[dict[str, Any]] = []
@@ -69,9 +148,11 @@ def _parse_table_rows(rows: list[list[Any]], default_lesson: str = "", default_t
         return words, phrases
 
     col_map = _detect_column_map(cleaned_rows[0])
-    is_phrase_table = any("cụm từ" in _clean_cell(c).lower() for c in cleaned_rows[0]) and any(
-        "nhóm" in _clean_cell(c).lower() for c in cleaned_rows[0]
-    )
+    header_joined = " ".join(_clean_cell(c).lower() for c in cleaned_rows[0])
+    is_phrase_table = "cụm từ" in header_joined and "nhóm" in header_joined
+    is_grammar_ref_table = any(k in header_joined for k in ("phạm vi sử dụng", "cách dùng", "ý nghĩa / sắc thái"))
+    if is_grammar_ref_table:
+        return words, phrases
     start_idx = 1 if len(col_map) >= 2 else 0
 
     for row in cleaned_rows[start_idx:]:
@@ -129,7 +210,7 @@ def _parse_table_rows(rows: list[list[Any]], default_lesson: str = "", default_t
             else:
                 continue
 
-        if _has_cjk(hanzi) and meaning:
+        if _has_cjk(hanzi) and meaning and not _is_prose_not_word(hanzi):
             words.append(
                 {
                     "hanzi": hanzi,
@@ -155,9 +236,9 @@ def _parse_extended_line(text: str, lesson: str, topic: str) -> list[dict[str, A
         inner = m.group(2).strip()
         if not _has_cjk(hz_part):
             continue
-        # Split inner by – / - / : into pinyin and meaning
+        # Split inner by – / - / : into pinyin and meaning (only if left side has no Vietnamese accents!)
         parts = re.split(r"\s*[–—\-:]\s*", inner, maxsplit=1)
-        if len(parts) == 2:
+        if len(parts) == 2 and not VI_ACCENT_RE.search(parts[0]):
             py_part, mg_part = parts[0].strip(), parts[1].strip()
         else:
             py_part, mg_part = "", inner
@@ -401,10 +482,12 @@ def parse_pdf_bytes(data: bytes, default_lesson: str = "Từ mới PDF") -> tupl
 
     words: list[dict[str, Any]] = []
     phrases: list[dict[str, Any]] = []
+    grammar_from_tables: list[dict[str, Any]] = []
     raw_texts: list[str] = []
     current_lesson = default_lesson
     current_topic = ""
-    in_phrase_section = False
+    sec_state = "vocab"
+    last_ref_label = "Ngữ pháp / Từ phụ"
 
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for page in pdf.pages:
@@ -414,41 +497,74 @@ def parse_pdf_bytes(data: bytes, default_lesson: str = "Từ mới PDF") -> tupl
             # Track headings & extended lines from page text
             for line in page_text.splitlines():
                 ls = line.strip()
-                if "PHẦN II" in ls.upper() and "CỤM TỪ" in ls.upper():
-                    in_phrase_section = True
-                elif "PHẦN III" in ls.upper() or "PHẦN IV" in ls.upper():
-                    in_phrase_section = False
+                sec, les = _detect_section(ls)
+                if sec:
+                    sec_state = sec
+                    if les:
+                        current_lesson = les
+                    if sec == "grammar":
+                        last_ref_label = re.sub(r"^\d+[\.\)]\s*", "", ls).split("(")[0].strip() or "Ngữ pháp / Từ phụ"
                 elif LESSON_HEADING_RE.match(ls):
-                    in_phrase_section = False
+                    sec_state = "vocab"
                     topic_match = re.search(r"[（(]([^）)]+)[）)]", ls)
                     current_topic = topic_match.group(1).strip() if topic_match else ""
                     current_lesson = re.sub(r"\s*[（(][^）)]+[）)]\s*$", "", ls).strip()
-                elif EXTENDED_RE.match(ls):
+                elif EXTENDED_RE.match(ls) and sec_state == "vocab":
                     m = EXTENDED_RE.match(ls)
                     if m:
                         words.extend(_parse_extended_line(m.group(1), current_lesson, current_topic))
 
-            # Extract tables on page
+            # Extract tables on page and route by table header / current section
             tables = page.extract_tables() or []
             for table in tables:
                 if not table:
                     continue
+                first_row_joined = " ".join(_clean_cell(c).lower() for c in (table[0] or []))
+                if any(k in first_row_joined for k in ("phạm vi sử dụng", "cách dùng", "ý nghĩa / sắc thái")):
+                    grammar_from_tables.extend(_parse_grammar_ref_table(table, last_ref_label))
+                    continue
+                is_phrase_hdr = "cụm từ" in first_row_joined and "nhóm" in first_row_joined
                 tw, tp = _parse_table_rows(table, default_lesson=current_lesson, default_topic=current_topic)
-                if in_phrase_section:
+                if sec_state == "phrase" or is_phrase_hdr:
                     for w in tw:
                         phrases.append({"category": w["lesson"], "hanzi": w["hanzi"], "pinyin": w["pinyin"], "meaning": w["meaning"]})
+                elif sec_state == "grammar" and "nghĩa" in first_row_joined:
+                    grammar_from_tables.extend(_parse_grammar_ref_table(table, last_ref_label))
                 else:
                     words.extend(tw)
                 phrases.extend(tp)
 
+    # Track section state while parsing PDF text lines for patterns & grammar bullets
     full_text = "\n\n".join(raw_texts)
+    grammar_items: list[dict[str, Any]] = list(grammar_from_tables)
+    sec_mode = "vocab"
+    cur_les = default_lesson
+    for line in full_text.splitlines():
+        ls = re.sub(r"^[•*\-]\s*", "", line.strip()).strip()
+        if not ls:
+            continue
+        sec, les = _detect_section(ls)
+        if sec:
+            sec_mode = sec
+            if les:
+                cur_les = les
+            continue
+        if sec_mode in ("pattern", "grammar") and (":" in ls or "：" in ls):
+            parts = re.split(r"\s*[:：]\s*", ls, maxsplit=1)
+            if len(parts) == 2 and len(parts[0]) >= 4 and len(parts[1]) >= 4:
+                title = f"[{cur_les}] {parts[0]}" if "bài" in cur_les.lower() else parts[0]
+                grammar_items.append({"item_type": sec_mode, "title": title, "pattern": "", "content": parts[1]})
+
     # Fallback to free-text line parsing if no tables were detected
     if not words and not phrases and full_text.strip():
         fw, fp = parse_free_text(full_text, default_lesson=default_lesson)
         words.extend(fw)
         phrases.extend(fp)
 
-    return words, phrases, full_text
+    # Filter out any prose rows that accidentally came from tables
+    words = [w for w in words if not _is_prose_not_word(w.get("hanzi", ""))]
+
+    return words, phrases, full_text, grammar_items
 
 
 def parse_json_bytes(data: bytes, default_lesson: str = "Từ mới JSON") -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -591,8 +707,9 @@ def parse_file_bytes(
     file_hash = compute_bytes_hash(data)
     raw_text = ""
 
+    grammar: list[dict[str, Any]] = []
     if ext == ".pdf":
-        words, phrases, raw_text = parse_pdf_bytes(data, default_lesson=lesson_fallback)
+        words, phrases, raw_text, grammar = parse_pdf_bytes(data, default_lesson=lesson_fallback)
         if use_ai or (not words and raw_text.strip() and has_gemini_key()):
             if raw_text.strip() and use_ai:
                 words, phrases = parse_with_gemini(raw_text, default_lesson=lesson_fallback)
@@ -615,6 +732,8 @@ def parse_file_bytes(
     else:
         raise ValueError(f"Định dạng '{ext}' chưa được hỗ trợ. Hỗ trợ: PDF, Excel (.xlsx), CSV, TSV, Word (.docx), TXT, MD, JSON.")
 
+    # Final safety guard: never let grammar prose leak into vocab list
+    words = [w for w in words if not _is_prose_not_word(w.get("hanzi", ""))]
     # Auto-classify POS / phrase types and route detected phrases into phrases list
     words, pos_summary = classifier.enrich_words(words)
     existing_ph_hz = {str(p.get("hanzi", "")).strip() for p in phrases}
@@ -635,6 +754,7 @@ def parse_file_bytes(
         "file_hash": file_hash,
         "words": words,
         "phrases": phrases,
+        "grammar": grammar,
         "pos_summary": pos_summary,
         "used_ai": bool(use_ai),
         "raw_preview": raw_text[:600] if raw_text else "",

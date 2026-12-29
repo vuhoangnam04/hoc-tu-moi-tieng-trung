@@ -819,15 +819,18 @@ async function parseSelectedFile() {
   fd.append("use_ai", $("import-use-ai").checked ? "1" : "0");
 
   $("btn-parse-file").disabled = true;
-  $("btn-parse-file").textContent = "Đang phân tích...";
+  $("btn-parse-file").textContent = "Đang phân loại...";
   try {
     const parsed = await api("/api/import/preview", { method: "POST", body: fd });
     showPreview(parsed);
+    if ($("import-auto-commit")?.checked) {
+      await commitPreviewImport();
+    }
   } catch (err) {
     toast(err.message, "error");
   } finally {
     $("btn-parse-file").disabled = false;
-    $("btn-parse-file").textContent = "Phân tích & Xem trước";
+    $("btn-parse-file").textContent = "Phân tích & Phân loại";
   }
 }
 
@@ -846,35 +849,48 @@ async function parsePastedText() {
       }),
     });
     showPreview(parsed);
+    if ($("import-auto-commit")?.checked) {
+      await commitPreviewImport();
+    }
   } catch (err) {
     toast(err.message, "error");
   }
 }
 
-function showPreview(parsed) {
-  state.previewPayload = parsed;
-  $("import-preview-panel").classList.remove("hidden");
-  $("preview-summary").textContent =
-    `File "${parsed.filename}": phát hiện ${parsed.words.length} từ (${parsed.new_count} từ mới, ${parsed.dup_count} từ trùng)` +
-    (parsed.phrases?.length ? ` • tự gom ${parsed.phrases.length} cụm từ vào đúng nhóm.` : ".");
+function renderPreviewTables() {
+  const parsed = state.previewPayload;
+  if (!parsed) return;
+  const words = parsed.words || [];
+  const phrases = parsed.phrases || [];
+  const grammar = parsed.grammar || [];
 
-  // Render auto-classified POS summary pills
+  const newW = words.filter((w) => !w.is_duplicate).length;
+  const dupW = words.length - newW;
+  $("preview-summary").textContent =
+    `File "${parsed.filename}" đã tự phân loại: ${words.length} từ vựng (${newW} mới, ${dupW} trùng) • ${phrases.length} cụm từ • ${grammar.length} mẫu câu / ngữ pháp.`;
+
+  if ($("ptab-btn-words")) $("ptab-btn-words").textContent = `📚 Kho từ vựng (${words.length})`;
+  if ($("ptab-btn-phrases")) $("ptab-btn-phrases").textContent = `💬 Cụm từ thông dụng (${phrases.length})`;
+  if ($("ptab-btn-grammar")) $("ptab-btn-grammar").textContent = `📖 Mẫu câu & Ngữ pháp (${grammar.length})`;
+
   const summaryEl = $("preview-pos-summary");
   if (summaryEl) {
-    const counts = parsed.pos_summary || {};
-    if (!Object.keys(counts).length) {
-      parsed.words.forEach((w) => {
-        const p = (w.pos || "danh từ").trim();
-        counts[p] = (counts[p] || 0) + 1;
-      });
-    }
-    summaryEl.innerHTML = Object.entries(counts)
+    const counts = {};
+    words.forEach((w) => {
+      const p = (w.pos || "danh từ").trim();
+      counts[p] = (counts[p] || 0) + 1;
+    });
+    const extraBadges = [];
+    if (phrases.length) extraBadges.push(`<span class="pill pill-gold">→ Cụm từ: ${phrases.length}</span>`);
+    if (grammar.length) extraBadges.push(`<span class="pill pill-crimson">→ Mẫu câu & Ngữ pháp: ${grammar.length}</span>`);
+    summaryEl.innerHTML = extraBadges.join("") + Object.entries(counts)
       .sort((a, b) => b[1] - a[1])
       .map(([k, v]) => `<span class="pill ${k.startsWith("cụm") ? "pill-gold" : "pill-blue"}">${escapeHtml(k)}: ${v}</span>`)
       .join("");
   }
 
-  $("preview-tbody").innerHTML = parsed.words.map((w, i) => {
+  // Tab 1: Words
+  $("preview-tbody").innerHTML = words.map((w, i) => {
     const curPos = (w.pos || "danh từ").trim();
     const opts = POS_CATEGORIES.includes(curPos) ? POS_CATEGORIES : [curPos, ...POS_CATEGORIES];
     const selectHtml = `<select class="pos-select-inline preview-pos" data-idx="${i}">` +
@@ -889,17 +905,97 @@ function showPreview(parsed) {
         <td>${escapeHtml(w.meaning)}</td>
         <td class="small">${escapeHtml(w.lesson)}</td>
         <td>${w.is_duplicate ? '<span class="pill">Đã có</span>' : '<span class="pill pill-jade">Mới</span>'}</td>
+        <td><button type="button" class="btn-ghost btn-sm move-to-phrase" data-idx="${i}" title="Chuyển sang mục Cụm từ">→ Cụm từ</button></td>
       </tr>
     `;
-  }).join("");
+  }).join("") || `<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">Không có từ đơn nào.</td></tr>`;
+
   document.querySelectorAll(".preview-pos").forEach((sel) => {
     sel.addEventListener("change", () => {
       const idx = parseInt(sel.dataset.idx, 10);
-      if (state.previewPayload && state.previewPayload.words[idx]) {
-        state.previewPayload.words[idx].pos = sel.value;
+      if (words[idx]) words[idx].pos = sel.value;
+    });
+  });
+  document.querySelectorAll(".move-to-phrase").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = parseInt(btn.dataset.idx, 10);
+      const [item] = words.splice(idx, 1);
+      if (item) {
+        phrases.push({ category: item.lesson || "Cụm từ bổ sung", hanzi: item.hanzi, pinyin: item.pinyin || "", meaning: item.meaning });
+        parsed.words = words; parsed.phrases = phrases;
+        renderPreviewTables();
       }
     });
   });
+
+  // Tab 2: Phrases
+  if ($("preview-ph-tbody")) {
+    $("preview-ph-tbody").innerHTML = phrases.map((p, i) => `
+      <tr>
+        <td><input type="checkbox" class="preview-ph-chk" data-idx="${i}" checked /></td>
+        <td class="word-hanzi">${escapeHtml(p.hanzi)}</td>
+        <td>${escapeHtml(p.pinyin || "")}</td>
+        <td><input type="text" class="pos-select-inline preview-ph-cat" data-idx="${i}" value="${escapeHtml(p.category || "Cụm từ bổ sung")}" style="width:155px" /></td>
+        <td>${escapeHtml(p.meaning)}</td>
+        <td><button type="button" class="btn-ghost btn-sm move-to-word" data-idx="${i}" title="Chuyển sang Kho từ vựng">→ Từ vựng</button></td>
+      </tr>
+    `).join("") || `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">Không có cụm từ nào được phát hiện.</td></tr>`;
+    document.querySelectorAll(".preview-ph-cat").forEach((inp) => {
+      inp.addEventListener("change", () => {
+        const idx = parseInt(inp.dataset.idx, 10);
+        if (phrases[idx]) phrases[idx].category = inp.value.trim() || "Cụm từ bổ sung";
+      });
+    });
+    document.querySelectorAll(".move-to-word").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.idx, 10);
+        const [item] = phrases.splice(idx, 1);
+        if (item) {
+          words.push({ hanzi: item.hanzi, pinyin: item.pinyin || "", pos: "cụm từ", meaning: item.meaning, lesson: item.category || "Từ mới", is_duplicate: false });
+          parsed.words = words; parsed.phrases = phrases;
+          renderPreviewTables();
+        }
+      });
+    });
+  }
+
+  // Tab 3: Patterns & Grammar
+  if ($("preview-gr-tbody")) {
+    $("preview-gr-tbody").innerHTML = grammar.map((g, i) => `
+      <tr>
+        <td><input type="checkbox" class="preview-gr-chk" data-idx="${i}" checked /></td>
+        <td>
+          <select class="pos-select-inline preview-gr-type" data-idx="${i}">
+            <option value="pattern" ${g.item_type === "pattern" ? "selected" : ""}>Mẫu câu hỏi</option>
+            <option value="grammar" ${g.item_type !== "pattern" ? "selected" : ""}>Ngữ pháp / Từ phụ</option>
+          </select>
+        </td>
+        <td><strong>${escapeHtml(g.title)}</strong></td>
+        <td class="small">${escapeHtml(g.content)}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px">Không có mẫu câu hỏi hoặc ngữ pháp nào trong file này.</td></tr>`;
+    document.querySelectorAll(".preview-gr-type").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        const idx = parseInt(sel.dataset.idx, 10);
+        if (grammar[idx]) grammar[idx].item_type = sel.value;
+      });
+    });
+  }
+}
+
+function showPreview(parsed) {
+  state.previewPayload = {
+    ...parsed,
+    words: (parsed.words || []).slice(),
+    phrases: (parsed.phrases || []).slice(),
+    grammar: (parsed.grammar || []).slice(),
+  };
+  $("import-preview-panel").classList.remove("hidden");
+  renderPreviewTables();
+  // Activate first non-empty destination tab
+  const firstTab = state.previewPayload.words.length ? "words" : state.previewPayload.phrases.length ? "phrases" : "grammar";
+  document.querySelectorAll("[data-ptab]").forEach((b) => b.classList.toggle("active", b.dataset.ptab === firstTab));
+  ["words", "phrases", "grammar"].forEach((t) => $(`ptab-${t}`)?.classList.toggle("active", t === firstTab));
   $("import-preview-panel").scrollIntoView({ behavior: "smooth" });
 }
 
@@ -909,20 +1005,42 @@ async function commitPreviewImport() {
   document.querySelectorAll(".preview-chk").forEach((chk) => {
     if (chk.checked) chosenWords.push(state.previewPayload.words[parseInt(chk.dataset.idx, 10)]);
   });
+  const chosenPhrases = [];
+  const phChks = document.querySelectorAll(".preview-ph-chk");
+  if (phChks.length) {
+    phChks.forEach((chk) => {
+      if (chk.checked) chosenPhrases.push(state.previewPayload.phrases[parseInt(chk.dataset.idx, 10)]);
+    });
+  } else {
+    chosenPhrases.push(...(state.previewPayload.phrases || []));
+  }
+  const chosenGrammar = [];
+  const grChks = document.querySelectorAll(".preview-gr-chk");
+  if (grChks.length) {
+    grChks.forEach((chk) => {
+      if (chk.checked) chosenGrammar.push(state.previewPayload.grammar[parseInt(chk.dataset.idx, 10)]);
+    });
+  } else {
+    chosenGrammar.push(...(state.previewPayload.grammar || []));
+  }
   try {
     const res = await api("/api/import/commit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         words: chosenWords,
-        phrases: state.previewPayload.phrases || [],
+        phrases: chosenPhrases,
+        grammar: chosenGrammar,
         filename: state.previewPayload.filename,
         file_hash: state.previewPayload.file_hash,
         dedup_mode: $("import-dedup-mode").value,
         default_lesson: $("import-lesson-name").value.trim(),
       }),
     });
-    toast(`✅ Đã thêm ${res.added_words} từ mới & ${res.added_phrases} cụm từ!`, "success");
+    toast(
+      `✅ Đã phân loại & lưu: ${res.added_words} từ → Kho từ vựng | ${res.added_phrases || 0} cụm → Cụm từ | ${res.added_grammar || 0} mục → Ngữ pháp!`,
+      "success"
+    );
     $("import-preview-panel").classList.add("hidden");
     $("paste-input").value = "";
     state.previewPayload = null;
@@ -1169,6 +1287,20 @@ function wireEvents() {
   $("preview-check-all").addEventListener("change", (e) => {
     document.querySelectorAll(".preview-chk").forEach((c) => { c.checked = e.target.checked; });
   });
+  $("preview-ph-check-all")?.addEventListener("change", (e) => {
+    document.querySelectorAll(".preview-ph-chk").forEach((c) => { c.checked = e.target.checked; });
+  });
+  $("preview-gr-check-all")?.addEventListener("change", (e) => {
+    document.querySelectorAll(".preview-gr-chk").forEach((c) => { c.checked = e.target.checked; });
+  });
+  document.querySelectorAll("[data-ptab]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-ptab]").forEach((x) => x.classList.remove("active"));
+      ["words", "phrases", "grammar"].forEach((t) => $(`ptab-${t}`)?.classList.remove("active"));
+      btn.classList.add("active");
+      $(`ptab-${btn.dataset.ptab}`)?.classList.add("active");
+    })
+  );
   const checkUpdate = async () => {
     if (typeof window.__CHECK_APP_UPDATE__ === "function") {
       await window.__CHECK_APP_UPDATE__(true);
@@ -1349,14 +1481,26 @@ async function callGeminiJSON(prompt) {
 
 // ── AI Reflex Practice ───────────────────────────────────────────────────────
 const OFFLINE_REFLEX_TEMPLATES = [
-  { zh: "你好！你叫什么名字？", py: "Nǐ hǎo! Nǐ jiào shénme míngzi?", vi: "Xin chào! Bạn tên là gì?", expect: ["叫", "我是", "名字", "我叫"], sample: "你好！我叫小明。", samplePy: "Nǐ hǎo! Wǒ jiào Xiǎomíng.", sampleVi: "Xin chào! Tôi tên là Tiểu Minh." },
-  { zh: "你今天忙吗？", py: "Nǐ jīntiān máng ma?", vi: "Hôm nay bạn có bận không?", expect: ["忙", "不忙", "不太忙", "很忙", "还好"], shortOk: ["忙"], sample: "我今天不太忙。", samplePy: "Wǒ jīntiān bú tài máng.", sampleVi: "Hôm nay tôi không bận lắm." },
-  { zh: "你家有几口人？", py: "Nǐ jiā yǒu jǐ kǒu rén?", vi: "Nhà bạn có mấy người?", expect: ["一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "口", "人"], sample: "我家有四口人。", samplePy: "Wǒ jiā yǒu sì kǒu rén.", sampleVi: "Nhà tôi có 4 người." },
-  { zh: "你喜欢吃什么菜？", py: "Nǐ xǐhuan chī shénme cài?", vi: "Bạn thích ăn món gì?", expect: ["喜欢", "吃", "菜", "饭", "面", "饺子", "包子", "肉", "鱼", "越南", "中国", "不"], sample: "我喜欢吃中国菜。", samplePy: "Wǒ xǐhuan chī Zhōngguó cài.", sampleVi: "Tôi thích ăn món Trung Quốc." },
-  { zh: "现在几点了？", py: "Xiànzài jǐ diǎn le?", vi: "Bây giờ là mấy giờ rồi?", expect: ["点", "半", "分", "一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "现在晚上八点半。", samplePy: "Xiànzài wǎnshang bā diǎn bàn.", sampleVi: "Bây giờ là 8 giờ rưỡi tối." },
-  { zh: "你明天想去哪儿？", py: "Nǐ míngtiān xiǎng qù nǎr?", vi: "Ngày mai bạn muốn đi đâu?", expect: ["去", "在", "家", "学校", "医院", "超市", "书店", "饭店", "公司", "电影院", "公园", "不想"], sample: "我明天想去超市买东西。", samplePy: "Wǒ míngtiān xiǎng qù chāoshì mǎi dōngxi.", sampleVi: "Ngày mai tôi muốn đi siêu thị mua đồ." },
-  { zh: "你会做饭吗？", py: "Nǐ huì zuòfàn ma?", vi: "Bạn biết nấu cơm không?", expect: ["会", "不会", "一点", "做饭", "做"], shortOk: ["会"], sample: "我会做一点儿中国菜。", samplePy: "Wǒ huì zuò yìdiǎnr Zhōngguó cài.", sampleVi: "Tôi biết nấu một chút món Trung Quốc." },
-  { zh: "你在哪儿工作？", py: "Nǐ zài nǎr gōngzuò?", vi: "Bạn làm việc ở đâu?", expect: ["在", "工作", "医院", "学校", "公司", "店", "书店", "家", "银行", "饭店", "不"], sample: "我在医院工作。", samplePy: "Wǒ zài yīyuàn gōngzuò.", sampleVi: "Tôi làm việc ở bệnh viện." },
+  { zh: "你好！你叫什么名字？", py: "Nǐ hǎo! Nǐ jiào shénme míngzi?", vi: "Xin chào! Bạn tên là gì?", askType: "tên của bạn", patternHint: "我叫 + [tên của bạn]。", expect: ["叫", "我是", "名字", "我叫"], sample: "你好！我叫小明。", samplePy: "Nǐ hǎo! Wǒ jiào Xiǎomíng.", sampleVi: "Xin chào! Tôi tên là Tiểu Minh." },
+  { zh: "你今天忙吗？", py: "Nǐ jīntiān máng ma?", vi: "Hôm nay bạn có bận không?", askType: "hôm nay bạn có bận không", patternHint: "我今天很忙 / 我今天不太忙 / 我不忙。", expect: ["忙", "不忙", "不太忙", "很忙", "还好"], shortOk: ["忙"], sample: "我今天不太忙。", samplePy: "Wǒ jīntiān bú tài máng.", sampleVi: "Hôm nay tôi không bận lắm." },
+  { zh: "你家有几口人？", py: "Nǐ jiā yǒu jǐ kǒu rén?", vi: "Nhà bạn có mấy người?", askType: "số thành viên trong gia đình", patternHint: "我家有 + [số lượng] + 口人。", expect: ["一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "口", "人"], sample: "我家有四口人。", samplePy: "Wǒ jiā yǒu sì kǒu rén.", sampleVi: "Nhà tôi có 4 người." },
+  { zh: "你喜欢吃什么菜？", py: "Nǐ xǐhuan chī shénme cài?", vi: "Bạn thích ăn món gì?", askType: "món ăn bạn thích", patternHint: "我喜欢吃 + [tên món ăn]。", expect: ["喜欢", "吃", "菜", "饭", "面", "饺子", "包子", "肉", "鱼", "越南", "中国", "不"], sample: "我喜欢吃中国菜。", samplePy: "Wǒ xǐhuan chī Zhōngguó cài.", sampleVi: "Tôi thích ăn món Trung Quốc." },
+  { zh: "现在几点了？", py: "Xiànzài jǐ diǎn le?", vi: "Bây giờ là mấy giờ rồi?", askType: "mấy giờ hiện tại", patternHint: "现在 + [giờ] + 点 (+ [phút] + 分 / 半)。", expect: ["点", "半", "分", "一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "现在晚上八点半。", samplePy: "Xiànzài wǎnshang bā diǎn bàn.", sampleVi: "Bây giờ là 8 giờ rưỡi tối." },
+  { zh: "你明天想去哪儿？", py: "Nǐ míngtiān xiǎng qù nǎr?", vi: "Ngày mai bạn muốn đi đâu?", askType: "địa điểm bạn muốn đi ngày mai", patternHint: "我明天想去 + [địa điểm]。", expect: ["去", "在", "家", "学校", "医院", "超市", "书店", "饭店", "公司", "电影院", "公园", "不想"], sample: "我明天想去超市买东西。", samplePy: "Wǒ míngtiān xiǎng qù chāoshì mǎi dōngxi.", sampleVi: "Ngày mai tôi muốn đi siêu thị mua đồ." },
+  { zh: "你会做饭吗？", py: "Nǐ huì zuòfàn ma?", vi: "Bạn biết nấu cơm không?", askType: "bạn có biết nấu cơm không", patternHint: "我会做饭 / 我不会做饭。", expect: ["会", "不会", "一点", "做饭", "做"], shortOk: ["会"], sample: "我会做一点儿中国菜。", samplePy: "Wǒ huì zuò yìdiǎnr Zhōngguó cài.", sampleVi: "Tôi biết nấu một chút món Trung Quốc." },
+  { zh: "你在哪儿工作？", py: "Nǐ zài nǎr gōngzuò?", vi: "Bạn làm việc ở đâu?", askType: "nơi làm việc của bạn", patternHint: "我在 + [nơi làm việc] + 工作。", expect: ["在", "工作", "医院", "学校", "公司", "店", "书店", "家", "银行", "饭店", "不"], sample: "我在医院工作。", samplePy: "Wǒ zài yīyuàn gōngzuò.", sampleVi: "Tôi làm việc ở bệnh viện." },
+];
+
+const COMMON_REPLY_CONTEXT = [
+  { match: ["很好", "我很好", "还不错", "不错", "挺好的"], desc: "câu trả lời hỏi thăm sức khỏe / tình trạng (dùng cho '你好吗？')" },
+  { match: ["谢谢", "谢谢你", "多谢"], desc: "lời cảm ơn" },
+  { match: ["不客气", "不用谢", "没关系", "没事"], desc: "lời đáp lại khi ai đó cảm ơn hoặc xin lỗi" },
+  { match: ["对不起", "不好意思"], desc: "lời xin lỗi" },
+  { match: ["再见", "拜拜", "明天见"], desc: "lời chào tạm biệt" },
+  { match: ["你好", "您好", "早上好", "晚上好"], desc: "mới chỉ chào lại chứ chưa trả lời câu hỏi" },
+  { match: ["忙", "不忙", "很忙", "不太忙"], desc: "câu trả lời về mức độ bận rộn (dùng cho '你忙吗？')" },
+  { match: ["好吃", "很好吃", "非常好吃"], desc: "câu khen món ăn ngon" },
+  { match: ["高兴", "很高兴", "认识你很高兴"], desc: "câu bày tỏ vui mừng khi làm quen" },
 ];
 
 async function initAIReflexView() {
@@ -1434,21 +1578,41 @@ function pickOfflineReflex(mode, picked) {
   return shuffle(OFFLINE_REFLEX_TEMPLATES)[0];
 }
 
+function describeSpokenAnswer(ans) {
+  const clean = ans.replace(/[，。！？、,.!?；;：:“”"'()（）\s]/g, "");
+  const auto = autoLookupPinyinMeaning(clean);
+  const label = auto.meaning ? `${auto.pinyin ? `${auto.pinyin} — ` : ""}${auto.meaning}` : (auto.pinyin || "");
+  return { clean, label };
+}
+
+function findMismatchHint(cjk) {
+  for (const item of COMMON_REPLY_CONTEXT) {
+    if (item.match.some((m) => cjk === m || (m.length >= 2 && cjk.includes(m)))) {
+      return item.desc;
+    }
+  }
+  return "";
+}
+
 function gradeOfflineReflex(cur, ans, targetWords, mode) {
   const cjk = ans.replace(/[^\u4e00-\u9fff0-9]/g, "");
   const qCjk = (cur.zh || "").replace(/[^\u4e00-\u9fff0-9]/g, "");
+  const spoken = describeSpokenAnswer(ans);
+  const spokenStr = spoken.label ? `"${ans}" (${spoken.label})` : `"${ans}"`;
   const baseSample = {
     better_zh: cur.sample || cur.zh,
     better_py: cur.samplePy || cur.py || "",
     better_vi: cur.sampleVi || cur.vi || "",
+    spoken_pinyin: spoken.label,
   };
 
   // 1. No Chinese characters at all
   if (!/[\u4e00-\u9fff]/.test(ans)) {
     return {
       score: 0,
-      feedback: "Bạn chưa trả lời bằng tiếng Trung. Hãy bấm mic và nói một câu tiếng Trung hoàn chỉnh.",
-      mistakes: "Không có chữ Hán trong câu trả lời.",
+      verdict: "❌ Chưa trả lời bằng tiếng Trung",
+      feedback: "Bạn chưa nói/gõ chữ Hán nào. Hãy bấm mic và trả lời bằng tiếng Trung nhé.",
+      mistakes: "Không phát hiện tiếng Trung trong câu trả lời.",
       ...baseSample,
     };
   }
@@ -1457,96 +1621,112 @@ function gradeOfflineReflex(cur, ans, targetWords, mode) {
   if (qCjk && cjk === qCjk && mode !== "sentence") {
     return {
       score: 15,
-      feedback: "Bạn đang đọc lặp lại câu hỏi chứ chưa trả lời câu hỏi!",
-      mistakes: "Cần trả lời nội dung câu hỏi thay vì nhắc lại.",
+      verdict: "❌ Lặp lại câu hỏi — chưa trả lời",
+      feedback: `Bạn vừa đọc lặp lại câu hỏi "${cur.zh}" (${cur.vi}) chứ chưa đưa ra câu trả lời. ${cur.patternHint ? `Hãy dùng mẫu: ${cur.patternHint}` : ""}`,
+      mistakes: "Lặp lại câu hỏi thay vì trả lời.",
       ...baseSample,
     };
   }
 
-  // 3. Sentence-making mode requires target word + real sentence length
+  // 3. Sentence-making mode
   if (mode === "sentence") {
     const used = targetWords.filter((w) => ans.includes(w.hanzi.split("/")[0]));
-    if (cjk.length < 4) {
+    if (!used.length) {
       return {
-        score: 15,
-        feedback: `Câu "${ans}" quá ngắn (chỉ có ${cjk.length} chữ). Để đặt câu hoàn chỉnh, hãy nói ít nhất 4 chữ trở lên!`,
-        mistakes: "Chưa thành một câu hoàn chỉnh (thiếu chủ ngữ/vị ngữ).",
+        score: 25,
+        verdict: "❌ Thiếu từ gợi ý / chưa đúng yêu cầu",
+        feedback: `Bạn đã nói ${spokenStr}, nhưng chưa sử dụng từ gợi ý (${targetWords.map((w) => w.hanzi).join(", ")}).`,
+        mistakes: "Chưa chứa từ vựng mục tiêu.",
         ...baseSample,
       };
     }
-    if (!used.length) {
+    if (cjk.length < 4) {
       return {
-        score: 30,
-        feedback: `Câu của bạn chưa dùng từ gợi ý (${targetWords.map((w) => w.hanzi).join(", ")}). Hãy thử đặt lại nhé!`,
-        mistakes: "Thiếu từ vựng mục tiêu.",
+        score: 20,
+        verdict: "❌ Chưa thành câu hoàn chỉnh",
+        feedback: `Bạn đã dùng từ "${used.map((w) => w.hanzi).join(", ")}", nhưng ${spokenStr} mới chỉ ${cjk.length} chữ — chưa đủ chủ ngữ/vị ngữ để thành 1 câu.`,
+        mistakes: "Câu quá ngắn, thiếu thành phần câu.",
         ...baseSample,
       };
     }
     return {
-      score: cjk.length >= 6 ? 82 : 70,
-      feedback: `Ổn! Bạn đã đặt câu có dùng từ gợi ý: ${used.map((w) => w.hanzi).join(", ")}. (Cài Gemini API Key để AI sửa ngữ pháp sâu hơn!)`,
+      score: cjk.length >= 6 ? 82 : 72,
+      verdict: "✅ Đạt yêu cầu đặt câu",
+      feedback: `Tốt! Bạn đã nói ${spokenStr} và dùng đúng từ gợi ý: ${used.map((w) => w.hanzi).join(", ")}. (Cài Gemini API Key để AI sửa ngữ pháp sâu hơn!)`,
       mistakes: "Đã kiểm tra cơ bản (chưa bật AI chấm ngữ pháp).",
       ...baseSample,
     };
   }
 
-  // 4. Too short (1-2 chars)
-  const lonePronouns = new Set(["你", "我", "他", "她", "它", "您", "这", "那", "好", "啊", "哦", "嗯", "的", "了", "吗", "呢", "是", "不"]);
-  const shortOk = cur.shortOk || [];
-  if (cjk.length <= 2) {
-    if (shortOk.some((k) => cjk.includes(k))) {
-      return {
-        score: 45,
-        feedback: `Bạn trả lời "${cjk}" có liên quan nhưng quá ngắn! Trong giao tiếp hãy trả lời cả câu đầy đủ như câu mẫu bên dưới.`,
-        mistakes: "Câu trả lời quá cụt (thiếu chủ ngữ / ngữ cảnh).",
-        ...baseSample,
-      };
-    }
-    if (cjk.length === 1 || lonePronouns.has(cjk)) {
-      return {
-        score: 10,
-        feedback: `Câu trả lời "${ans}" CHƯA ĐẠT — chỉ có ${cjk.length} chữ (${cjk}), chưa trả lời được câu hỏi "${cur.zh}".`,
-        mistakes: "Trả lời quá ngắn / thiếu hoàn toàn nội dung câu trả lời.",
-        ...baseSample,
-      };
-    }
-    return {
-      score: 25,
-      feedback: `Câu trả lời "${ans}" quá ngắn (chỉ ${cjk.length} chữ) nên chưa đủ ý cho câu hỏi "${cur.zh}".`,
-      mistakes: "Thiếu chủ ngữ hoặc ý trả lời chính.",
-      ...baseSample,
-    };
-  }
-
-  // 5. Relevance check using expected keywords for known templates
+  // 4. CHECK MEANING / RELEVANCE FIRST (even for 1-2 char answers like "很好"!)
   const expect = cur.expect || [];
+  const shortOk = cur.shortOk || [];
+  const mismatch = findMismatchHint(cjk);
+
   if (expect.length) {
     const matched = expect.filter((kw) => ans.includes(kw));
     if (!matched.length) {
+      const whyWrong = mismatch
+        ? `Đây là ${mismatch}, KHÔNG phù hợp để trả lời câu hỏi về ${cur.askType || cur.vi}!`
+        : `Nội dung này không khớp với câu hỏi về ${cur.askType || cur.vi}.`;
       return {
-        score: 25,
-        feedback: `Câu "${ans}" có vẻ lạc đề, chưa trả lời đúng trọng tâm câu hỏi "${cur.vi}". Hãy xem câu mẫu bên dưới!`,
-        mistakes: "Không khớp từ khóa / nội dung câu hỏi.",
+        score: 15,
+        verdict: "❌ Trả lời sai ý / lạc đề!",
+        feedback: `Câu hỏi đang hỏi: "${cur.vi}" (${cur.zh}). Bạn lại trả lời ${spokenStr}. ${whyWrong} ${cur.patternHint ? `Bạn nên trả lời theo mẫu: ${cur.patternHint}` : ""}`,
+        mistakes: `Sai trọng tâm câu hỏi (đáng lẽ trả lời ${cur.askType || "đúng nội dung câu hỏi"}, nhưng bạn lại nói ${mismatch || "nội dung khác"}).`,
         ...baseSample,
       };
     }
-    const sc = cjk.length >= 5 ? 85 : cjk.length >= 4 ? 75 : 62;
+
+    // Matched meaning! Now evaluate completeness / length.
+    if (cjk.length <= 2) {
+      if (shortOk.some((k) => cjk.includes(k))) {
+        return {
+          score: 50,
+          verdict: "⚠️ Đúng ý nhưng câu quá cụt",
+          feedback: `Bạn nói ${spokenStr} là ĐÚNG ý câu hỏi "${cur.vi}", nhưng trả lời cụt quá! Trong giao tiếp hãy nói đầy đủ cả câu theo mẫu: ${cur.patternHint || cur.sample}`,
+          mistakes: "Thiếu chủ ngữ / phó từ để thành câu tự nhiên.",
+          ...baseSample,
+        };
+      }
+      return {
+        score: 55,
+        verdict: "⚠️ Đúng từ khóa nhưng chưa trọn câu",
+        feedback: `Bạn có nhắc đến ý đúng (${matched.join(", ")}) qua ${spokenStr}, nhưng chưa đủ thành câu hoàn chỉnh. Nên nói: ${cur.patternHint || cur.sample}`,
+        mistakes: "Câu trả lời hơi ngắn, thiếu chủ ngữ/vị ngữ.",
+        ...baseSample,
+      };
+    }
+
+    const sc = cjk.length >= 5 ? 85 : cjk.length >= 4 ? 76 : 65;
     return {
       score: sc,
+      verdict: sc >= 75 ? "✅ Đúng trọng tâm & đủ ý!" : "⚠️ Đúng hướng nhưng hơi ngắn",
       feedback: sc >= 75
-        ? `Đúng trọng tâm câu hỏi! Bạn đã dùng đúng ý (${matched.slice(0, 3).join(", ")}). (Thêm Gemini API Key để AI sửa ngữ pháp chi tiết hơn!)`
-        : `Đúng hướng (${matched.slice(0, 2).join(", ")}) nhưng câu hơi ngắn — thử nói đầy đủ hơn như câu mẫu nhé.`,
+        ? `Rất tốt! Bạn trả lời ${spokenStr} đúng trọng tâm câu hỏi "${cur.vi}" (khớp ý: ${matched.slice(0, 3).join(", ")}). (Nhập Gemini API Key để AI sửa ngữ pháp chi tiết hơn!)`
+        : `Bạn trả lời ${spokenStr} đúng hướng câu hỏi "${cur.vi}", nhưng nên nói đầy đủ hơn theo mẫu: ${cur.patternHint || cur.sample}`,
       mistakes: sc >= 75 ? "Không thấy lỗi cơ bản." : "Câu trả lời hơi ngắn.",
       ...baseSample,
     };
   }
 
+  // Fallback for open AI-generated prompts when Gemini temporarily fails
+  if (mismatch && !cjk.includes("？")) {
+    return {
+      score: 30,
+      verdict: "⚠️ Có vẻ chưa sát câu hỏi",
+      feedback: `Bạn nói ${spokenStr} — đây thường là ${mismatch}. Hãy kiểm tra xem có khớp câu hỏi "${cur.vi}" không nhé!`,
+      mistakes: "Cần đối chiếu ý nghĩa câu trả lời với câu hỏi (bật Gemini API Key để AI chấm chính xác mọi câu).",
+      ...baseSample,
+    };
+  }
   return {
-    score: cjk.length >= 5 ? 68 : 40,
+    score: cjk.length >= 5 ? 65 : 25,
+    verdict: cjk.length >= 5 ? "⚠️ Đã ghi nhận câu trả lời (chưa bật AI chấm)" : "❌ Câu trả lời quá ngắn / thiếu ý",
     feedback: cjk.length >= 5
-      ? "Đã thu được câu tiếng Trung đủ độ dài. Hãy nhập Gemini API Key (miễn phí) để AI chấm chính xác ngữ nghĩa và ngữ pháp!"
-      : "Câu hơi ngắn. Hãy trả lời đầy đủ cả chủ ngữ + động từ + tân ngữ nhé.",
-    mistakes: "Chế độ offline không kiểm tra sâu ngữ nghĩa (nên nhập Gemini API Key).",
+      ? `Bạn đã nói ${spokenStr}. Nhập Gemini API Key (miễn phí) để AI phân tích chính xác đúng/sai ngữ nghĩa cho câu này!`
+      : `Bạn nói ${spokenStr} mới có ${cjk.length} chữ, chưa đủ ý cho câu hỏi "${cur.vi}".`,
+    mistakes: "Chế độ offline không đánh giá sâu được câu tự do (nên nhập Gemini API Key).",
     ...baseSample,
   };
 }
@@ -1599,23 +1779,25 @@ Trả về JSON:
   }
 
   const sc = Number(result.score || 0);
-  let verdict = "✅ Đạt tốt!";
+  let verdict = result.verdict || "✅ Đạt tốt!";
   if (sc < 40) {
     box.classList.add("bad");
-    verdict = "❌ Chưa đạt — hãy thử trả lời lại!";
+    if (!result.verdict) verdict = "❌ Chưa đạt — trả lời sai ý hoặc thiếu nội dung!";
   } else if (sc < 70) {
     box.classList.add("warn");
-    verdict = "⚠️ Tạm được — cần trả lời đầy đủ / đúng trọng tâm hơn";
+    if (!result.verdict) verdict = "⚠️ Tạm được — cần trả lời đầy đủ / đúng trọng tâm hơn";
   }
 
+  const spokenInfo = describeSpokenAnswer(ans);
   box.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
       <strong>${verdict} (${sc}/100)</strong>
       <button class="btn-secondary btn-sm" id="ai-speak-better-btn">🔊 Nghe câu mẫu chuẩn</button>
     </div>
+    <div class="small" style="margin-bottom:6px"><strong>Bạn đã nói:</strong> <span class="hanzi">${escapeHtml(ans)}</span>${spokenInfo.label ? ` <span class="muted">(${escapeHtml(spokenInfo.label)})</span>` : ""}</div>
     <div><strong>Nhận xét:</strong> ${escapeHtml(result.feedback)}</div>
     <div class="mt-8"><strong>Lỗi cần lưu ý:</strong> ${escapeHtml(result.mistakes || "Không có")}</div>
-    <div class="mt-8"><strong>Gợi ý nói tự nhiên hơn:</strong>
+    <div class="mt-8"><strong>Cách trả lời đúng gợi ý:</strong>
       <div class="hanzi" style="font-size:1.35rem;font-weight:700;color:var(--crimson)">${escapeHtml(result.better_zh)}</div>
       <div class="muted small">${escapeHtml(result.better_py)} — ${escapeHtml(result.better_vi)}</div>
     </div>

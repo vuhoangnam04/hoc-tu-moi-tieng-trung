@@ -948,7 +948,7 @@ kbd {
       <div class="sidebar-footer">
         <button class="btn-ghost btn-sm full-w" id="btn-check-update">🔄 Kiểm tra cập nhật</button>
         <button class="btn-ghost btn-sm full-w" id="btn-theme">🌙 Chế độ tối</button>
-        <div class="mini-note" id="app-version-label">Phiên bản v1.2.3 • <span class="net-status online"><span class="net-dot"></span>Online</span></div>
+        <div class="mini-note" id="app-version-label">Phiên bản v1.3.1 • <span class="net-status online"><span class="net-dot"></span>Online</span></div>
       </div>
     </aside>
 
@@ -977,7 +977,7 @@ kbd {
         </div>
         <div class="topbar-actions">
           <button class="btn-ghost btn-sm" id="topbar-update-btn" title="Kiểm tra phiên bản mới">
-            <span id="topbar-version-badge">v1.2.3</span>
+            <span id="topbar-version-badge">v1.3.1</span>
           </button>
           <button class="btn-secondary btn-sm" id="quick-scan-btn" title="Quét thư mục import_folder để tự thêm file mới">
             🔄 Quét file mới
@@ -1508,11 +1508,17 @@ kbd {
             </div>
 
             <div class="import-options-row">
-              <label class="toggle-chip" id="ai-parse-wrap">
-                <input type="checkbox" id="import-use-ai" />
-                <span>✨ Dùng Gemini AI bóc tách file lộn xộn</span>
-              </label>
-              <button class="btn-primary" id="btn-parse-file" disabled>Phân tích &amp; Xem trước</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <label class="toggle-chip" id="ai-parse-wrap">
+                  <input type="checkbox" id="import-use-ai" />
+                  <span>✨ Dùng Gemini AI bóc tách file lộn xộn</span>
+                </label>
+                <label class="toggle-chip" title="Tự động phân loại và đưa thẳng vào Kho từ vựng, Cụm từ & Ngữ pháp sau khi đọc file">
+                  <input type="checkbox" id="import-auto-commit" />
+                  <span>⚡ Tự nhập thẳng vào đúng mục</span>
+                </label>
+              </div>
+              <button class="btn-primary" id="btn-parse-file" disabled>Phân tích &amp; Phân loại</button>
             </div>
             <div class="muted small" id="ai-status-note"></div>
           </div>
@@ -1543,49 +1549,78 @@ kbd {
           </div>
         </div>
 
-
-        <div class="panel share-panel">
-          <div class="panel-header">
-            <h2>📤 Xuất 1 file HTML để gửi cho bạn bè cùng học</h2>
-            <span class="pill pill-gold">Dùng ngay trên Điện thoại &amp; Máy tính</span>
-          </div>
-          <p class="muted small">
-            Sau khi thêm từ mới xong, bấm nút bên dưới để đóng gói toàn bộ từ vựng thành <strong>1 file HTML duy nhất</strong>.
-            Khi bạn bè mở bản mới, app <strong>tự gộp từ mới mà không mất tiến độ cũ!</strong>
-          </p>
-          <div class="btn-row">
-            <button class="btn-primary" id="btn-export-html-share">📦 Xuất file gửi bạn bè (không kèm tiến độ của tôi)</button>
-            <button class="btn-secondary" id="btn-export-html-backup">💾 Xuất bản sao lưu (kèm cả tiến độ học)</button>
-          </div>
-        </div>
-        <!-- Import Preview -->
+        <!-- Import Preview (3 Destination Buckets) -->
         <div class="panel hidden" id="import-preview-panel">
           <div class="panel-header">
             <div>
-              <h2>Xem trước kết quả bóc tách</h2>
+              <h2>Kết quả tự phân loại theo từng mục</h2>
               <p class="muted small" id="preview-summary"></p>
               <div class="pos-summary-row" id="preview-pos-summary"></div>
             </div>
             <div class="btn-row">
               <button class="btn-ghost btn-sm" id="btn-cancel-preview">Hủy</button>
-              <button class="btn-primary" id="btn-commit-import">✅ Cập nhật từ mới vào app</button>
+              <button class="btn-primary" id="btn-commit-import">✅ Phân loại &amp; lưu vào đúng các mục</button>
             </div>
           </div>
-          <div class="table-wrap preview-table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th><input type="checkbox" id="preview-check-all" checked /></th>
-                  <th>Hán tự</th>
-                  <th>Pinyin</th>
-                  <th>Loại từ</th>
-                  <th>Nghĩa tiếng Việt</th>
-                  <th>Bài học</th>
-                  <th>Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody id="preview-tbody"></tbody>
-            </table>
+
+          <div class="tab-bar" style="margin-bottom:12px">
+            <button type="button" class="tab-btn active" data-ptab="words" id="ptab-btn-words">📚 Kho từ vựng (0)</button>
+            <button type="button" class="tab-btn" data-ptab="phrases" id="ptab-btn-phrases">💬 Cụm từ thông dụng (0)</button>
+            <button type="button" class="tab-btn" data-ptab="grammar" id="ptab-btn-grammar">📖 Mẫu câu hỏi &amp; Ngữ pháp (0)</button>
+          </div>
+
+          <div class="subtab-pane active" id="ptab-words">
+            <div class="table-wrap preview-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" id="preview-check-all" checked /></th>
+                    <th>Hán tự</th>
+                    <th>Pinyin</th>
+                    <th>Loại từ</th>
+                    <th>Nghĩa tiếng Việt</th>
+                    <th>Bài học</th>
+                    <th>Trạng thái</th>
+                    <th>Chuyển</th>
+                  </tr>
+                </thead>
+                <tbody id="preview-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="subtab-pane" id="ptab-phrases">
+            <div class="table-wrap preview-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" id="preview-ph-check-all" checked /></th>
+                    <th>Cụm từ</th>
+                    <th>Pinyin</th>
+                    <th>Nhóm</th>
+                    <th>Nghĩa tiếng Việt</th>
+                    <th>Chuyển</th>
+                  </tr>
+                </thead>
+                <tbody id="preview-ph-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="subtab-pane" id="ptab-grammar">
+            <div class="table-wrap preview-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" id="preview-gr-check-all" checked /></th>
+                    <th>Mục đích đến</th>
+                    <th>Tiêu đề</th>
+                    <th>Nội dung / Ví dụ</th>
+                  </tr>
+                </thead>
+                <tbody id="preview-gr-tbody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -1642,8 +1677,8 @@ kbd {
   <!-- Toast -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script>window.__APP_META__ = {"version": "1.2.3", "released_at": "2026-12-24", "notes": ["Chấm điểm Phản xạ AI chặt chẽ & chính xác hơn (không còn chấm đúng khi chỉ nói 1 chữ '你'/'我' hoặc lặp lại câu hỏi)", "Bao gồm bản sửa lỗi TDZ & tự hiện Pinyin + nghĩa ở Luyện phát âm"], "update_url": "https://vuhoangnam04.github.io/hoc-tu-moi-tieng-trung", "download_file": "HocTuMoiTiengTrung.html", "vocab_count": 245};</script>
-  <script id="seed-data" type="application/json">{"title": "Học Từ Mới Tiếng Trung", "vocab": [{"hanzi": "你", "pinyin": "nǐ", "pos": "đại từ", "meaning": "bạn (ngôi thứ 2 số ít)", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "好", "pinyin": "hǎo", "pos": "tính từ", "meaning": "tốt, đẹp, khỏe", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "你好", "pinyin": "nǐhǎo", "pos": "cụm từ", "meaning": "xin chào", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "老师", "pinyin": "lǎoshī", "pos": "danh từ", "meaning": "giáo viên, thầy/cô giáo", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "王", "pinyin": "Wáng", "pos": "tên riêng", "meaning": "họ Vương", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "大家", "pinyin": "dàjiā", "pos": "đại từ", "meaning": "mọi người", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "学生", "pinyin": "xuéshēng", "pos": "danh từ", "meaning": "học sinh, sinh viên", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "们", "pinyin": "men", "pos": "hậu tố", "meaning": "hậu tố chỉ số nhiều (các, chúng)", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "您", "pinyin": "nín", "pos": "đại từ", "meaning": "ngài/anh/chị/thầy/cô (kính ngữ của 你)", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "谢谢", "pinyin": "xièxie", "pos": "động từ", "meaning": "cảm ơn", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "不", "pinyin": "bù", "pos": "phó từ", "meaning": "không (biến điệu bú trước thanh 4)", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "客气", "pinyin": "kèqi", "pos": "tính từ", "meaning": "khách sáo", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "不客气", "pinyin": "bú kèqi", "pos": "cụm từ", "meaning": "đừng khách sáo / không có gì", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "同", "pinyin": "tóng", "pos": "tính từ", "meaning": "cùng, đồng", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "同学", "pinyin": "tóngxué", "pos": "danh từ", "meaning": "bạn cùng lớp", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "再", "pinyin": "zài", "pos": "phó từ", "meaning": "lại, nữa", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "见", "pinyin": "jiàn", "pos": "động từ", "meaning": "gặp, gặp mặt", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "再见", "pinyin": "zàijiàn", "pos": "động từ", "meaning": "tạm biệt", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "王老师", "pinyin": "Wáng lǎoshī", "pos": "danh từ", "meaning": "thầy Vương", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "同学们", "pinyin": "tóngxuémen", "pos": "cụm từ", "meaning": "các bạn học", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "不用谢", "pinyin": "bú yòng xiè", "pos": "cụm từ", "meaning": "không cần cảm ơn", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "数学老师", "pinyin": "shùxué lǎoshī", "pos": "cụm từ", "meaning": "giáo viên toán", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "音乐老师", "pinyin": "yīnyuè lǎoshī", "pos": "cụm từ", "meaning": "giáo viên nhạc", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "英语老师", "pinyin": "yīngyǔ lǎoshī", "pos": "cụm từ", "meaning": "giáo viên tiếng Anh", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "小学生", "pinyin": "xiǎoxuéshēng", "pos": "danh từ", "meaning": "học sinh tiểu học", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "中学生", "pinyin": "zhōngxuéshēng", "pos": "danh từ", "meaning": "học sinh THCS-THPT", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "大学生", "pinyin": "dàxuéshēng", "pos": "danh từ", "meaning": "sinh viên đại học", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "请问", "pinyin": "qǐngwèn", "pos": "động từ", "meaning": "xin hỏi, cho hỏi", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "叫", "pinyin": "jiào", "pos": "động từ", "meaning": "gọi, gọi là", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "什么", "pinyin": "shénme", "pos": "đại từ", "meaning": "cái gì", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "名字", "pinyin": "míngzi", "pos": "danh từ", "meaning": "tên", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "我", "pinyin": "wǒ", "pos": "đại từ", "meaning": "tôi, mình, tớ", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "是", "pinyin": "shì", "pos": "động từ", "meaning": "là", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "对不起", "pinyin": "duìbuqǐ", "pos": "động từ", "meaning": "xin lỗi", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "没关系", "pinyin": "méi guānxi", "pos": "cụm từ", "meaning": "không sao, không có gì", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "没事", "pinyin": "méishì", "pos": "động từ", "meaning": "không sao đâu (khẩu ngữ)", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "很", "pinyin": "hěn", "pos": "phó từ", "meaning": "rất", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "高兴", "pinyin": "gāoxìng", "pos": "tính từ", "meaning": "vui mừng, vui vẻ", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "认识", "pinyin": "rènshi", "pos": "động từ", "meaning": "quen biết", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "也", "pinyin": "yě", "pos": "phó từ", "meaning": "cũng", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "请进", "pinyin": "qǐng jìn", "pos": "động từ", "meaning": "mời vào", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "请坐", "pinyin": "qǐng zuò", "pos": "động từ", "meaning": "mời ngồi", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "对", "pinyin": "duì", "pos": "lượng từ", "meaning": "đúng", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "Trái nghĩa: 错 (cuò – sai)", "example": "", "is_extended": true}, {"hanzi": "错", "pinyin": "cuò", "pos": "tính từ", "meaning": "sai", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "Trái nghĩa: 对 (duì – đúng)", "example": "", "is_extended": true}, {"hanzi": "迟到", "pinyin": "chídào", "pos": "động từ", "meaning": "đến muộn", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "高", "pinyin": "gāo", "pos": "tính từ", "meaning": "cao", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "Trái nghĩa: 矮 (ǎi – thấp)", "example": "", "is_extended": true}, {"hanzi": "矮", "pinyin": "ǎi", "pos": "tên riêng", "meaning": "thấp", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "Trái nghĩa: 高 (gāo – cao)", "example": "", "is_extended": true}, {"hanzi": "画画", "pinyin": "huàhuà", "pos": "động-tân", "meaning": "vẽ", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "人", "pinyin": "rén", "pos": "danh từ", "meaning": "người", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "的", "pinyin": "de", "pos": "trợ từ", "meaning": "của (trợ từ sở hữu)", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "中国", "pinyin": "Zhōngguó", "pos": "tên riêng", "meaning": "Trung Quốc", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "法国", "pinyin": "Fǎguó", "pos": "tên riêng", "meaning": "Pháp", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "中文", "pinyin": "Zhōngwén", "pos": "danh từ", "meaning": "tiếng Trung", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "这", "pinyin": "zhè", "pos": "đại từ", "meaning": "đây, cái này", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "谁", "pinyin": "shéi / shuí", "pos": "đại từ", "meaning": "ai", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "女朋友", "pinyin": "nǚpéngyou", "pos": "danh từ", "meaning": "bạn gái", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "哪", "pinyin": "nǎ", "pos": "đại từ", "meaning": "nào, cái nào", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "她", "pinyin": "tā", "pos": "đại từ", "meaning": "cô ấy", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "喂", "pinyin": "wèi", "pos": "thán từ", "meaning": "alo", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "姐姐", "pinyin": "jiějie", "pos": "danh từ", "meaning": "chị gái", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "工作", "pinyin": "gōngzuò", "pos": "động từ", "meaning": "công việc / làm việc", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "还", "pinyin": "hái", "pos": "phó từ", "meaning": "vẫn, còn", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "忙", "pinyin": "máng", "pos": "tính từ", "meaning": "bận rộn", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "吗", "pinyin": "ma", "pos": "trợ từ", "meaning": "phải không (cuối câu hỏi)", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "太", "pinyin": "tài", "pos": "phó từ", "meaning": "quá, lắm", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "我们", "pinyin": "wǒmen", "pos": "đại từ", "meaning": "chúng tôi, chúng ta", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "想", "pinyin": "xiǎng", "pos": "động từ", "meaning": "nhớ", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "越南", "pinyin": "Yuènán", "pos": "tên riêng", "meaning": "Việt Nam", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "泰国", "pinyin": "Tàiguó", "pos": "tên riêng", "meaning": "Thái Lan", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "美国", "pinyin": "Měiguó", "pos": "tên riêng", "meaning": "Mỹ", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "汉语", "pinyin": "Hànyǔ", "pos": "tên riêng", "meaning": "tiếng Trung", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "泰文", "pinyin": "Tàiwén", "pos": "tên riêng", "meaning": "tiếng Thái", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "法文", "pinyin": "Fǎwén", "pos": "tên riêng", "meaning": "tiếng Pháp", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "越南语", "pinyin": "Yuènányǔ", "pos": "tên riêng", "meaning": "tiếng Việt", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "男人", "pinyin": "nánrén", "pos": "danh từ", "meaning": "đàn ông", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "女人", "pinyin": "nǚrén", "pos": "danh từ", "meaning": "phụ nữ", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "老人", "pinyin": "lǎorén", "pos": "danh từ", "meaning": "người già", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "书", "pinyin": "shū", "pos": "danh từ", "meaning": "sách", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "包包", "pinyin": "bāobao", "pos": "danh từ", "meaning": "túi", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "有", "pinyin": "yǒu", "pos": "động từ", "meaning": "có", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "多少", "pinyin": "duōshao", "pos": "đại từ", "meaning": "bao nhiêu", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "个", "pinyin": "gè", "pos": "lượng từ", "meaning": "cái, người (lượng từ chung)", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "哥哥", "pinyin": "gēge", "pos": "danh từ", "meaning": "anh trai", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "呢", "pinyin": "ne", "pos": "trợ từ", "meaning": "thế còn... / đâu?", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "没有", "pinyin": "méiyǒu", "pos": "động từ", "meaning": "không có", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "家", "pinyin": "jiā", "pos": "danh từ", "meaning": "nhà, gia đình", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "几", "pinyin": "jǐ", "pos": "đại từ", "meaning": "mấy, bao nhiêu (thường <10)", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "口", "pinyin": "kǒu", "pos": "lượng từ", "meaning": "lượng từ cho thành viên gia đình", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "爸爸", "pinyin": "bàba", "pos": "danh từ", "meaning": "bố, ba", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "妈妈", "pinyin": "māma", "pos": "danh từ", "meaning": "mẹ, má", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "妹妹", "pinyin": "mèimei", "pos": "danh từ", "meaning": "em gái", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "和", "pinyin": "hé", "pos": "liên từ", "meaning": "và", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "儿子", "pinyin": "érzi", "pos": "danh từ", "meaning": "con trai", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "孩子", "pinyin": "háizi", "pos": "danh từ", "meaning": "con cái", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "女儿", "pinyin": "nǚ'ér", "pos": "danh từ", "meaning": "con gái", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "岁", "pinyin": "suì", "pos": "lượng từ", "meaning": "tuổi", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "他", "pinyin": "tā", "pos": "đại từ", "meaning": "anh ấy", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "今年", "pinyin": "jīnnián", "pos": "danh từ", "meaning": "năm nay", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "多", "pinyin": "duō", "pos": "tính từ", "meaning": "nhiều", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "大", "pinyin": "dà", "pos": "tính từ", "meaning": "to, lớn", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "少", "pinyin": "shǎo", "pos": "tính từ", "meaning": "ít", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "两", "pinyin": "liǎng", "pos": "số từ", "meaning": "hai (trước lượng từ)", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "百", "pinyin": "bǎi", "pos": "số từ", "meaning": "trăm", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "千", "pinyin": "qiān", "pos": "số từ", "meaning": "nghìn", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "万", "pinyin": "wàn", "pos": "số từ", "meaning": "vạn", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "去年", "pinyin": "qùnián", "pos": "danh từ", "meaning": "năm ngoái", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "明年", "pinyin": "míngnián", "pos": "danh từ", "meaning": "năm sau", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "弟弟", "pinyin": "dìdi", "pos": "danh từ", "meaning": "em trai", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "孩子们", "pinyin": "háizimen", "pos": "cụm từ", "meaning": "các em nhỏ", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "今天", "pinyin": "jīntiān", "pos": "danh từ", "meaning": "hôm nay", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "号", "pinyin": "hào", "pos": "danh từ", "meaning": "ngày (dùng khi nói)", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "月", "pinyin": "yuè", "pos": "danh từ", "meaning": "tháng", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "日", "pinyin": "rì", "pos": "danh từ", "meaning": "ngày (dùng khi viết)", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "星期", "pinyin": "xīngqī", "pos": "danh từ", "meaning": "tuần, thứ", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "星期日/天", "pinyin": "xīngqīrì/tiān", "pos": "danh từ", "meaning": "chủ nhật", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "休息", "pinyin": "xiūxi", "pos": "động từ", "meaning": "nghỉ ngơi", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "会", "pinyin": "huì", "pos": "trợ đt", "meaning": "biết (qua học tập)", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "做饭", "pinyin": "zuòfàn", "pos": "động-tân", "meaning": "nấu cơm", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "做", "pinyin": "zuò", "pos": "động từ", "meaning": "làm, nấu", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "面条儿", "pinyin": "miàntiáor", "pos": "danh từ", "meaning": "mì sợi", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "饺子", "pinyin": "jiǎozi", "pos": "danh từ", "meaning": "há cảo / sủi cảo", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "一些", "pinyin": "yìxiē", "pos": "lượng từ", "meaning": "một ít, một chút", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "菜", "pinyin": "cài", "pos": "danh từ", "meaning": "rau, món ăn", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "下班", "pinyin": "xiàbān", "pos": "động-tân", "meaning": "tan làm", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "新", "pinyin": "xīn", "pos": "tính từ", "meaning": "mới", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "电脑", "pinyin": "diànnǎo", "pos": "danh từ", "meaning": "máy tính", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "真", "pinyin": "zhēn", "pos": "phó từ", "meaning": "thật, thực sự", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "好看", "pinyin": "hǎokàn", "pos": "tính từ", "meaning": "đẹp, ưa nhìn", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "喜欢", "pinyin": "xǐhuan", "pos": "động từ", "meaning": "thích", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "它", "pinyin": "tā", "pos": "đại từ", "meaning": "nó (chỉ vật/con vật)", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "昨天", "pinyin": "zuótiān", "pos": "danh từ", "meaning": "hôm qua", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "明天", "pinyin": "míngtiān", "pos": "danh từ", "meaning": "ngày mai", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "上班", "pinyin": "shàngbān", "pos": "động-tân", "meaning": "đi làm", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "旧", "pinyin": "jiù", "pos": "tính từ", "meaning": "cũ", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "看书", "pinyin": "kànshū", "pos": "động-tân", "meaning": "đọc sách", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "看电视", "pinyin": "kàn diànshì", "pos": "động-tân", "meaning": "xem TV", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "看电影", "pinyin": "kàn diànyǐng", "pos": "động-tân", "meaning": "xem phim", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "小狗", "pinyin": "xiǎogǒu", "pos": "danh từ", "meaning": "chó con", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "衣服", "pinyin": "yīfu", "pos": "danh từ", "meaning": "quần áo", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "手机", "pinyin": "shǒujī", "pos": "danh từ", "meaning": "điện thoại di động", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "电话", "pinyin": "diànhuà", "pos": "danh từ", "meaning": "điện thoại bàn", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "号", "pinyin": "hào", "pos": "danh từ", "meaning": "số, mã", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "明天", "pinyin": "míngtiān", "pos": "danh từ", "meaning": "ngày mai", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "去", "pinyin": "qù", "pos": "động từ", "meaning": "đi", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "哪儿", "pinyin": "nǎr", "pos": "đại từ", "meaning": "ở đâu", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "想", "pinyin": "xiǎng", "pos": "trợ đt", "meaning": "muốn (làm gì)", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "超市", "pinyin": "chāoshì", "pos": "danh từ", "meaning": "siêu thị", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "买", "pinyin": "mǎi", "pos": "động từ", "meaning": "mua", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "东西", "pinyin": "dōngxi", "pos": "danh từ", "meaning": "đồ, đồ đạc", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "些", "pinyin": "xiē", "pos": "lượng từ", "meaning": "một vài", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "牛奶", "pinyin": "niúnǎi", "pos": "danh từ", "meaning": "sữa bò", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "吃", "pinyin": "chī", "pos": "động từ", "meaning": "ăn", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "晚饭", "pinyin": "wǎnfàn", "pos": "danh từ", "meaning": "cơm tối", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "那边", "pinyin": "nàbiān", "pos": "danh từ", "meaning": "bên đó, đằng kia", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "包子", "pinyin": "bāozi", "pos": "danh từ", "meaning": "bánh bao", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "非常", "pinyin": "fēicháng", "pos": "phó từ", "meaning": "rất, vô cùng", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "好吃", "pinyin": "hǎochī", "pos": "tính từ", "meaning": "ngon", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "米饭", "pinyin": "mǐfàn", "pos": "danh từ", "meaning": "cơm trắng", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "怎么", "pinyin": "zěnme", "pos": "đại từ", "meaning": "như thế nào", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "坐", "pinyin": "zuò", "pos": "động từ", "meaning": "ngồi, đi (phương tiện)", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "出租车", "pinyin": "chūzūchē", "pos": "danh từ", "meaning": "xe taxi", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "西安饭店", "pinyin": "Xi'ān Fàndiàn", "pos": "tên riêng", "meaning": "nhà hàng Tây An", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "这边", "pinyin": "zhèbiān", "pos": "đại từ", "meaning": "bên này", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "门牌号", "pinyin": "ménpái hào", "pos": "danh từ", "meaning": "số nhà", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "银行", "pinyin": "yínháng", "pos": "danh từ", "meaning": "ngân hàng", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "书店", "pinyin": "shūdiàn", "pos": "danh từ", "meaning": "hiệu sách", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "地铁", "pinyin": "dìtiě", "pos": "danh từ", "meaning": "tàu điện ngầm", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "公交车", "pinyin": "gōngjiāochē", "pos": "danh từ", "meaning": "xe buýt", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "飞机", "pinyin": "fēijī", "pos": "danh từ", "meaning": "máy bay", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "现在", "pinyin": "xiànzài", "pos": "danh từ", "meaning": "hiện tại, bây giờ", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "点", "pinyin": "diǎn", "pos": "danh từ", "meaning": "giờ", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "早上", "pinyin": "zǎoshang", "pos": "danh từ", "meaning": "buổi sáng sớm", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "上午", "pinyin": "shàngwǔ", "pos": "danh từ", "meaning": "buổi sáng", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "分", "pinyin": "fēn", "pos": "danh từ", "meaning": "phút", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "课", "pinyin": "kè", "pos": "danh từ", "meaning": "tiết học, lớp, môn", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "下午", "pinyin": "xiàwǔ", "pos": "danh từ", "meaning": "buổi chiều", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "见", "pinyin": "jiàn", "pos": "động từ", "meaning": "gặp, gặp mặt", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "吧", "pinyin": "ba", "pos": "trợ từ", "meaning": "nhé, đi, nhỉ (đề nghị)", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "电影院", "pinyin": "diànyǐngyuàn", "pos": "danh từ", "meaning": "rạp chiếu phim", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "看", "pinyin": "kàn", "pos": "động từ", "meaning": "xem, nhìn, đọc", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "电影", "pinyin": "diànyǐng", "pos": "danh từ", "meaning": "phim", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "事", "pinyin": "shì", "pos": "danh từ", "meaning": "sự, việc", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "上课", "pinyin": "shàngkè", "pos": "động-tân", "meaning": "lên lớp, đi học", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "呢", "pinyin": "ne", "pos": "trợ từ", "meaning": "nhấn mạnh câu trần thuật", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "半", "pinyin": "bàn", "pos": "số từ", "meaning": "một nửa, rưỡi", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "下课", "pinyin": "xiàkè", "pos": "động-tân", "meaning": "tan học", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "在", "pinyin": "zài", "pos": "giới từ", "meaning": "tại, ở", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "家", "pinyin": "jiā", "pos": "danh từ", "meaning": "nhà", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "里", "pinyin": "lǐ / li", "pos": "phương vị", "meaning": "bên trong", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "晚上", "pinyin": "wǎnshang", "pos": "danh từ", "meaning": "buổi tối", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "医院", "pinyin": "yīyuàn", "pos": "danh từ", "meaning": "bệnh viện", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "上班", "pinyin": "shàngbān", "pos": "động-tân", "meaning": "đi làm", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "店", "pinyin": "diàn", "pos": "danh từ", "meaning": "tiệm, cửa hàng", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "菜", "pinyin": "cài", "pos": "danh từ", "meaning": "rau, món ăn", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "分钟", "pinyin": "fēnzhōng", "pos": "lượng từ", "meaning": "phút (khoảng thời gian)", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "后", "pinyin": "hòu", "pos": "phương vị", "meaning": "sau, sau đó", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "刻", "pinyin": "kè", "pos": "lượng từ", "meaning": "15 phút", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "差", "pinyin": "chà", "pos": "danh từ", "meaning": "kém (giờ)", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "睡觉", "pinyin": "shuìjiào", "pos": "động-tân", "meaning": "ngủ", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "见面", "pinyin": "jiànmiàn", "pos": "động-tân", "meaning": "gặp mặt", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "喝茶", "pinyin": "hē chá", "pos": "động-tân", "meaning": "uống trà", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "起床", "pinyin": "qǐchuáng", "pos": "động-tân", "meaning": "thức dậy", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "开会", "pinyin": "kāihuì", "pos": "động-tân", "meaning": "họp", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "回家", "pinyin": "huíjiā", "pos": "động-tân", "meaning": "về nhà", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "面包店", "pinyin": "miànbāodiàn", "pos": "danh từ", "meaning": "tiệm bánh mì", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "商店", "pinyin": "shāngdiàn", "pos": "danh từ", "meaning": "cửa hàng", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "邮局", "pinyin": "yóujú", "pos": "danh từ", "meaning": "bưu điện", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "药局", "pinyin": "yàojú", "pos": "danh từ", "meaning": "hiệu thuốc", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "餐厅", "pinyin": "cāntīng", "pos": "danh từ", "meaning": "nhà hàng", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "花店", "pinyin": "huādiàn", "pos": "danh từ", "meaning": "tiệm hoa", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "咖啡店", "pinyin": "kāfēidiàn", "pos": "danh từ", "meaning": "quán cà phê", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "奶茶店", "pinyin": "nǎichádiàn", "pos": "danh từ", "meaning": "quán trà sữa", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "房间", "pinyin": "fángjiān", "pos": "danh từ", "meaning": "phòng, căn phòng", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "外", "pinyin": "wài", "pos": "phương vị", "meaning": "bên ngoài", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "只", "pinyin": "zhī", "pos": "lượng từ", "meaning": "con (cho động vật)", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "小", "pinyin": "xiǎo", "pos": "tính từ", "meaning": "bé, nhỏ", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "猫", "pinyin": "māo", "pos": "danh từ", "meaning": "mèo", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "没", "pinyin": "méi", "pos": "phó từ", "meaning": "chưa, vẫn chưa / không", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "看见", "pinyin": "kànjiàn", "pos": "động từ", "meaning": "(đã) nhìn thấy", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "桌子", "pinyin": "zhuōzi", "pos": "danh từ", "meaning": "cái bàn", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "下", "pinyin": "xià", "pos": "phương vị", "meaning": "bên dưới", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "漂亮", "pinyin": "piàoliang", "pos": "tính từ", "meaning": "xinh, đẹp", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "学校", "pinyin": "xuéxiào", "pos": "danh từ", "meaning": "trường học", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "书店", "pinyin": "shūdiàn", "pos": "danh từ", "meaning": "hiệu sách", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "前", "pinyin": "qián", "pos": "phương vị", "meaning": "phía trước", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "能", "pinyin": "néng", "pos": "trợ đt", "meaning": "có thể (năng lực/điều kiện)", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "到", "pinyin": "dào", "pos": "động từ", "meaning": "đến", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "午饭", "pinyin": "wǔfàn", "pos": "danh từ", "meaning": "cơm trưa", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "饭", "pinyin": "fàn", "pos": "danh từ", "meaning": "cơm, bữa ăn", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "大", "pinyin": "dà", "pos": "tính từ", "meaning": "to, lớn", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "病人", "pinyin": "bìngrén", "pos": "danh từ", "meaning": "bệnh nhân", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "多", "pinyin": "duō", "pos": "tính từ", "meaning": "nhiều", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "医生", "pinyin": "yīshēng", "pos": "danh từ", "meaning": "bác sĩ", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "工作", "pinyin": "gōngzuò", "pos": "động từ", "meaning": "công việc / làm việc", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "狗", "pinyin": "gǒu", "pos": "danh từ", "meaning": "chó", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "鸟", "pinyin": "niǎo", "pos": "danh từ", "meaning": "chim", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "房子", "pinyin": "fángzi", "pos": "danh từ", "meaning": "ngôi nhà", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "椅子", "pinyin": "yǐzi", "pos": "danh từ", "meaning": "cái ghế", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "书包", "pinyin": "shūbāo", "pos": "danh từ", "meaning": "cặp sách", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "盒子", "pinyin": "hézi", "pos": "danh từ", "meaning": "cái hộp", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "职员", "pinyin": "zhíyuán", "pos": "danh từ", "meaning": "nhân viên", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "警察", "pinyin": "jǐngchá", "pos": "danh từ", "meaning": "cảnh sát", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "自由职业者", "pinyin": "zìyóu zhíyèzhě", "pos": "cụm từ", "meaning": "nhân viên tự do / freelancer", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "吃辣", "pinyin": "chī là", "pos": "động-tân", "meaning": "ăn cay", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "问问题", "pinyin": "wèn wèntí", "pos": "động-tân", "meaning": "hỏi câu hỏi", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}], "phrases": [{"category": "Chào – cảm – xin lỗi", "hanzi": "大家好 / 你们好", "pinyin": "dàjiā hǎo / nǐmen hǎo", "meaning": "Chào mọi người / Chào các bạn"}, {"category": "Chào – cảm – xin lỗi", "hanzi": "早上好 / 晚上好", "pinyin": "zǎoshang hǎo / wǎnshang hǎo", "meaning": "Chào buổi sáng / Chào buổi tối"}, {"category": "Chào – cảm – xin lỗi", "hanzi": "认识你很高兴", "pinyin": "rènshi nǐ hěn gāoxìng", "meaning": "Rất vui được làm quen với bạn"}, {"category": "Chào – cảm – xin lỗi", "hanzi": "不客气 / 不用谢", "pinyin": "bú kèqi / bú yòng xiè", "meaning": "Không có gì / Đừng khách sáo"}, {"category": "Gia đình & số lượng", "hanzi": "几口人 / 四口人", "pinyin": "jǐ kǒu rén / sì kǒu rén", "meaning": "Mấy người / 4 người (trong nhà)"}, {"category": "Gia đình & số lượng", "hanzi": "两个哥哥 / 一只小猫", "pinyin": "liǎng gè gēge / yì zhī xiǎo māo", "meaning": "2 anh trai / 1 con mèo nhỏ"}, {"category": "Gia đình & số lượng", "hanzi": "很多病人 / 一些菜", "pinyin": "hěn duō bìngrén / yìxiē cài", "meaning": "Nhiều bệnh nhân / Một ít món ăn"}, {"category": "Ăn uống & mua sắm", "hanzi": "做饭 / 做面条儿", "pinyin": "zuòfàn / zuò miàntiáor", "meaning": "Nấu cơm / Làm mì sợi"}, {"category": "Ăn uống & mua sắm", "hanzi": "买东西 / 买牛奶", "pinyin": "mǎi dōngxi / mǎi niúnǎi", "meaning": "Mua đồ / Mua sữa bò"}, {"category": "Ăn uống & mua sắm", "hanzi": "吃晚饭 / 非常好吃", "pinyin": "chī wǎnfàn / fēicháng hǎochī", "meaning": "Ăn tối / Rất ngon"}, {"category": "Thời gian & lịch trình", "hanzi": "几点 / 六点半", "pinyin": "jǐ diǎn / liù diǎn bàn", "meaning": "Mấy giờ / 6 giờ rưỡi"}, {"category": "Thời gian & lịch trình", "hanzi": "上课 / 下课 / 上班 / 下班", "pinyin": "shàngkè / xiàkè / shàngbān / xiàbān", "meaning": "Vào lớp / Tan học / Đi làm / Tan làm"}, {"category": "Thời gian & lịch trình", "hanzi": "十分钟后 / 明天见", "pinyin": "shí fēnzhōng hòu / míngtiān jiàn", "meaning": "10 phút sau / Ngày mai gặp"}, {"category": "Địa điểm & phương vị", "hanzi": "在家里 / 在医院 / 在学校", "pinyin": "zài jiālǐ / zài yīyuàn / zài xuéxiào", "meaning": "Ở nhà / Ở bệnh viện / Ở trường"}, {"category": "Địa điểm & phương vị", "hanzi": "桌子上 / 桌子下 / 书店前", "pinyin": "zhuōzi shàng / zhuōzi xià / shūdiàn qián", "meaning": "Trên bàn / Dưới bàn / Trước hiệu sách"}, {"category": "Địa điểm & phương vị", "hanzi": "坐出租车去", "pinyin": "zuò chūzūchē qù", "meaning": "Đi taxi tới"}, {"category": "Cụm từ giao tiếp", "hanzi": "你好", "pinyin": "nǐhǎo", "meaning": "xin chào"}, {"category": "Cụm từ giao tiếp", "hanzi": "不客气", "pinyin": "bú kèqi", "meaning": "đừng khách sáo / không có gì"}, {"category": "Cụm từ giao tiếp", "hanzi": "同学们", "pinyin": "tóngxuémen", "meaning": "các bạn học"}, {"category": "Cụm từ giao tiếp", "hanzi": "不用谢", "pinyin": "bú yòng xiè", "meaning": "không cần cảm ơn"}, {"category": "Cụm từ giao tiếp", "hanzi": "数学老师", "pinyin": "shùxué lǎoshī", "meaning": "giáo viên toán"}, {"category": "Cụm từ giao tiếp", "hanzi": "音乐老师", "pinyin": "yīnyuè lǎoshī", "meaning": "giáo viên nhạc"}, {"category": "Cụm từ giao tiếp", "hanzi": "英语老师", "pinyin": "yīngyǔ lǎoshī", "meaning": "giáo viên tiếng Anh"}, {"category": "Cụm từ giao tiếp", "hanzi": "没关系", "pinyin": "méi guānxi", "meaning": "không sao, không có gì"}, {"category": "Cụm từ giao tiếp", "hanzi": "孩子们", "pinyin": "háizimen", "meaning": "các em nhỏ"}, {"category": "Cụm từ giao tiếp", "hanzi": "自由职业者", "pinyin": "zìyóu zhíyèzhě", "meaning": "nhân viên tự do / freelancer"}], "question_patterns": [{"title": "1. Câu hỏi 吗 (Có – Không)", "pattern": "S + V/Adj + 吗？", "examples": "你忙吗？(Bạn bận không?) | 你会做饭吗？(Bạn biết nấu cơm không?) | 下午两点你能到吗？(2 giờ chiều bạn đến được không?)"}, {"title": "2. Câu hỏi chính – phản (Khẳng định – Phủ định)", "pattern": "V + 不/没 + V ?", "examples": "他们会不会做面条儿？(Họ có biết làm mì không?) | 你想不想去？(Bạn có muốn đi không?)"}, {"title": "3. Câu hỏi với 什么 (Tên, nghề nghiệp, món ăn, đồ vật)", "pattern": "S + V + 什么？", "examples": "请问，你叫什么名字？(Xin hỏi bạn tên gì?) | 你做什么工作？(Bạn làm nghề gì?) | 你想吃什么？(Bạn muốn ăn gì?)"}, {"title": "4. Câu hỏi với 谁 (Danh tính, sở hữu)", "pattern": "这是谁？ / 这是谁的……？", "examples": "这是谁？ / 这是谁的手机？(Đây là ai? / Đây là điện thoại của ai?)"}, {"title": "5. Câu hỏi với 哪 / 哪儿 (Quốc tịch, nơi chốn)", "pattern": "……哪国人？ / ……在哪儿？", "examples": "你是哪国人？(Bạn là người nước nào?) | 你去哪儿？(Bạn đi đâu?) | 小猫在哪儿呢？(Mèo con ở đâu thế?)"}, {"title": "6. Câu hỏi số lượng & tuổi tác (几 / 多少)", "pattern": "几 + lượng từ / 多少 + danh từ", "examples": "你家有几口人？(Nhà bạn mấy người?) | 她有多少个学生？(Cô ấy có bao nhiêu HS?) | 你的手机号是多少？(SĐT của bạn là bao nhiêu?) | 您儿子几岁？ / 您女儿多大？"}, {"title": "7. Câu hỏi thời gian (几号 / 星期几 / 几点)", "pattern": "今天几号？ / 星期几？ / 几点？", "examples": "今天几号？(Hôm nay mùng mấy?) | 今天星期几？(Hôm nay thứ mấy?) | 现在几点？(Bây giờ mấy giờ?)"}, {"title": "8. Câu hỏi cách thức (怎么)", "pattern": "怎么 + V (+ O) ?", "examples": "我们怎么去？(Chúng ta đi thế nào?) | 这个菜怎么做？(Món này làm thế nào?)"}, {"title": "9. Câu hỏi lược / phản hỏi (……呢？)", "pattern": "……呢？", "examples": "我有两个哥哥，你呢？(Tôi có 2 anh trai, còn bạn?) | 我的手机呢？(Điện thoại tôi đâu?)"}], "grammar_notes": [{"title": "Trật tự câu cơ bản (S – V – O)", "content": "Chủ ngữ + Động từ + Tân ngữ. VD: 我叫陈天中。| 我是学生。"}, {"title": "Trợ từ kết cấu 的 (de)", "content": "Định ngữ + 的 + Danh từ (chỉ sở hữu). Có thể lược bỏ 的 khi trước là đại từ nhân xưng và sau là người thân/thầy cô/bạn bè (我妈妈, 我老师)."}, {"title": "Phó từ 也 (yě – cũng)", "content": "Luôn đứng SAU chủ ngữ và TRƯỚC động từ/tính từ/不/没. VD: 我也是越南人。| 我也不会做饭。"}, {"title": "Câu chữ 有 (yǒu – có)", "content": "Phủ định dùng 没 / 没有 (không dùng 不有). VD: 我有两个哥哥。| 我没有哥哥。"}, {"title": "Phân biệt 二 (èr) và 两 (liǎng)", "content": "Dùng 二 khi đếm số, số thứ tự (第二). Dùng 两 khi đứng trước lượng từ (两个人, 两口人, 两本书)."}, {"title": "Phân biệt 几岁 và 多大", "content": "几岁 thường hỏi trẻ nhỏ (<10 tuổi). 多大 dùng phổ biến cho người lớn và >10 tuổi."}, {"title": "Biến điệu của 不 và 一", "content": "不 đọc thành bú trước thanh 4 (不是 bú shì, 不客气 bú kèqi). 一 đọc thành yì trước thanh 1/2/3 (一天 yì tiān), thành yí trước thanh 4 (一个 yí gè)."}, {"title": "Câu liên động (连动句)", "content": "S + V1 (+ O1) + V2 (+ O2)... biểu thị mục đích hoặc phương thức. VD: 我想去超市买牛奶。| 我们坐出租车去西安饭店。"}, {"title": "Trợ từ ngữ khí 吧 & 呢", "content": "吧 đặt cuối câu để đề nghị/rủ rê nhẹ nhàng (我们走吧). 呢 dùng cuối câu hỏi lược (你呢？) hoặc nhấn mạnh câu trần thuật (我明天还要上课呢。)."}, {"title": "Phân biệt 能 (néng) và 会 (huì)", "content": "会 chỉ kỹ năng do học tập/rèn luyện (我会做饭). 能 chỉ khả năng do hoàn cảnh, thể lực hoặc xin phép (我下午两点能到。| 老师，我能问一个问题吗？)."}]}</script>
+  <script>window.__APP_META__ = {"version": "1.3.1", "released_at": "2026-12-30", "notes": ["Xem trước kết quả nhập file tách rõ 3 tab đích: Kho từ vựng / Cụm từ thông dụng / Mẫu câu hỏi & Ngữ pháp", "Thêm nút chuyển nhanh → Cụm từ / → Từ vựng và tùy chọn ⚡ Tự nhập thẳng vào đúng mục", "Tự tách từng từ mở rộng dạng A / B / C và giữ lại toàn bộ bảng Lượng từ / Từ phụ (PHẦN V) vào mục Ngữ pháp"], "update_url": "https://vuhoangnam04.github.io/hoc-tu-moi-tieng-trung", "download_file": "HocTuMoiTiengTrung.html", "vocab_count": 278};</script>
+  <script id="seed-data" type="application/json">{"title": "Học Từ Mới Tiếng Trung", "vocab": [{"hanzi": "你", "pinyin": "nǐ", "pos": "đại từ", "meaning": "bạn (ngôi thứ 2 số ít)", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "好", "pinyin": "hǎo", "pos": "tính từ", "meaning": "tốt, đẹp, khỏe", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "你好", "pinyin": "nǐhǎo", "pos": "cụm từ", "meaning": "xin chào", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "老师", "pinyin": "lǎoshī", "pos": "danh từ", "meaning": "giáo viên, thầy/cô giáo", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "王", "pinyin": "Wáng", "pos": "tên riêng", "meaning": "họ Vương", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "大家", "pinyin": "dàjiā", "pos": "đại từ", "meaning": "mọi người", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "学生", "pinyin": "xuéshēng", "pos": "danh từ", "meaning": "học sinh, sinh viên", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "们", "pinyin": "men", "pos": "hậu tố", "meaning": "hậu tố chỉ số nhiều (các, chúng)", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "您", "pinyin": "nín", "pos": "đại từ", "meaning": "ngài/anh/chị/thầy/cô (kính ngữ của 你)", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "谢谢", "pinyin": "xièxie", "pos": "động từ", "meaning": "cảm ơn", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "不", "pinyin": "bù", "pos": "phó từ", "meaning": "không (biến điệu bú trước thanh 4)", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "客气", "pinyin": "kèqi", "pos": "tính từ", "meaning": "khách sáo", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "不客气", "pinyin": "bú kèqi", "pos": "cụm từ", "meaning": "đừng khách sáo / không có gì", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "同", "pinyin": "tóng", "pos": "tính từ", "meaning": "cùng, đồng", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "同学", "pinyin": "tóngxué", "pos": "danh từ", "meaning": "bạn cùng lớp", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "再", "pinyin": "zài", "pos": "phó từ", "meaning": "lại, nữa", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "见", "pinyin": "jiàn", "pos": "động từ", "meaning": "gặp, gặp mặt", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "再见", "pinyin": "zàijiàn", "pos": "động từ", "meaning": "tạm biệt", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "王老师", "pinyin": "Wáng lǎoshī", "pos": "danh từ", "meaning": "thầy Vương", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "同学们", "pinyin": "tóngxuémen", "pos": "cụm từ", "meaning": "các bạn học", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "不用谢", "pinyin": "bú yòng xiè", "pos": "cụm từ", "meaning": "không cần cảm ơn", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "数学老师", "pinyin": "shùxué lǎoshī", "pos": "cụm từ", "meaning": "giáo viên toán", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "音乐老师", "pinyin": "yīnyuè lǎoshī", "pos": "cụm từ", "meaning": "giáo viên nhạc", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "英语老师", "pinyin": "yīngyǔ lǎoshī", "pos": "cụm từ", "meaning": "giáo viên tiếng Anh", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "小学生", "pinyin": "xiǎoxuéshēng", "pos": "danh từ", "meaning": "học sinh tiểu học", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "中学生", "pinyin": "zhōngxuéshēng", "pos": "danh từ", "meaning": "học sinh THCS-THPT", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "大学生", "pinyin": "dàxuéshēng", "pos": "danh từ", "meaning": "sinh viên đại học", "lesson": "Bài 1: 你好，AI小语", "topic": "Chào hỏi – Lễ nghi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "请问", "pinyin": "qǐngwèn", "pos": "động từ", "meaning": "xin hỏi, cho hỏi", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "叫", "pinyin": "jiào", "pos": "động từ", "meaning": "gọi, gọi là", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "什么", "pinyin": "shénme", "pos": "đại từ", "meaning": "cái gì", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "名字", "pinyin": "míngzi", "pos": "danh từ", "meaning": "tên", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "我", "pinyin": "wǒ", "pos": "đại từ", "meaning": "tôi, mình, tớ", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "是", "pinyin": "shì", "pos": "động từ", "meaning": "là", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "对不起", "pinyin": "duìbuqǐ", "pos": "động từ", "meaning": "xin lỗi", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "没关系", "pinyin": "méi guānxi", "pos": "cụm từ", "meaning": "không sao, không có gì", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "没事", "pinyin": "méishì", "pos": "động từ", "meaning": "không sao đâu (khẩu ngữ)", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "很", "pinyin": "hěn", "pos": "phó từ", "meaning": "rất", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "高兴", "pinyin": "gāoxìng", "pos": "tính từ", "meaning": "vui mừng, vui vẻ", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "认识", "pinyin": "rènshi", "pos": "động từ", "meaning": "quen biết", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "也", "pinyin": "yě", "pos": "phó từ", "meaning": "cũng", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": false}, {"hanzi": "请进", "pinyin": "qǐng jìn", "pos": "động từ", "meaning": "mời vào", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "请坐", "pinyin": "qǐng zuò", "pos": "động từ", "meaning": "mời ngồi", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "对", "pinyin": "duì", "pos": "lượng từ", "meaning": "đúng", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "Trái nghĩa: 错 (cuò – sai)", "example": "", "is_extended": true}, {"hanzi": "错", "pinyin": "cuò", "pos": "tính từ", "meaning": "sai", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "Trái nghĩa: 对 (duì – đúng)", "example": "", "is_extended": true}, {"hanzi": "迟到", "pinyin": "chídào", "pos": "động từ", "meaning": "đến muộn", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "高", "pinyin": "gāo", "pos": "tính từ", "meaning": "cao", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "Trái nghĩa: 矮 (ǎi – thấp)", "example": "", "is_extended": true}, {"hanzi": "矮", "pinyin": "ǎi", "pos": "tên riêng", "meaning": "thấp", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "Trái nghĩa: 高 (gāo – cao)", "example": "", "is_extended": true}, {"hanzi": "画画", "pinyin": "huàhuà", "pos": "động-tân", "meaning": "vẽ", "lesson": "Bài 2: 我叫李文", "topic": "Giới thiệu – Trật tự từ – Xin lỗi", "notes": "", "example": "", "is_extended": true}, {"hanzi": "人", "pinyin": "rén", "pos": "danh từ", "meaning": "người", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "的", "pinyin": "de", "pos": "trợ từ", "meaning": "của (trợ từ sở hữu)", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "中国", "pinyin": "Zhōngguó", "pos": "tên riêng", "meaning": "Trung Quốc", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "法国", "pinyin": "Fǎguó", "pos": "tên riêng", "meaning": "Pháp", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "中文", "pinyin": "Zhōngwén", "pos": "danh từ", "meaning": "tiếng Trung", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "这", "pinyin": "zhè", "pos": "đại từ", "meaning": "đây, cái này", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "谁", "pinyin": "shéi / shuí", "pos": "đại từ", "meaning": "ai", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "女朋友", "pinyin": "nǚpéngyou", "pos": "danh từ", "meaning": "bạn gái", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "哪", "pinyin": "nǎ", "pos": "đại từ", "meaning": "nào, cái nào", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "她", "pinyin": "tā", "pos": "đại từ", "meaning": "cô ấy", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "喂", "pinyin": "wèi", "pos": "thán từ", "meaning": "alo", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "姐姐", "pinyin": "jiějie", "pos": "danh từ", "meaning": "chị gái", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "工作", "pinyin": "gōngzuò", "pos": "động từ", "meaning": "công việc / làm việc", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "还", "pinyin": "hái", "pos": "phó từ", "meaning": "vẫn, còn", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "忙", "pinyin": "máng", "pos": "tính từ", "meaning": "bận rộn", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "吗", "pinyin": "ma", "pos": "trợ từ", "meaning": "phải không (cuối câu hỏi)", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "太", "pinyin": "tài", "pos": "phó từ", "meaning": "quá, lắm", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "我们", "pinyin": "wǒmen", "pos": "đại từ", "meaning": "chúng tôi, chúng ta", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "想", "pinyin": "xiǎng", "pos": "động từ", "meaning": "nhớ", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": false}, {"hanzi": "越南", "pinyin": "Yuènán", "pos": "tên riêng", "meaning": "Việt Nam", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "泰国", "pinyin": "Tàiguó", "pos": "tên riêng", "meaning": "Thái Lan", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "美国", "pinyin": "Měiguó", "pos": "tên riêng", "meaning": "Mỹ", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "汉语", "pinyin": "Hànyǔ", "pos": "tên riêng", "meaning": "tiếng Trung", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "泰文", "pinyin": "Tàiwén", "pos": "tên riêng", "meaning": "tiếng Thái", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "法文", "pinyin": "Fǎwén", "pos": "tên riêng", "meaning": "tiếng Pháp", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "越南语", "pinyin": "Yuènányǔ", "pos": "tên riêng", "meaning": "tiếng Việt", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "男人", "pinyin": "nánrén", "pos": "danh từ", "meaning": "đàn ông", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "女人", "pinyin": "nǚrén", "pos": "danh từ", "meaning": "phụ nữ", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "老人", "pinyin": "lǎorén", "pos": "danh từ", "meaning": "người già", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "书", "pinyin": "shū", "pos": "danh từ", "meaning": "sách", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "包包", "pinyin": "bāobao", "pos": "danh từ", "meaning": "túi", "lesson": "Bài 3: 我是中国人", "topic": "Quốc tịch – Ngôn ngữ – Sở hữu", "notes": "", "example": "", "is_extended": true}, {"hanzi": "有", "pinyin": "yǒu", "pos": "động từ", "meaning": "có", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "多少", "pinyin": "duōshao", "pos": "đại từ", "meaning": "bao nhiêu", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "个", "pinyin": "gè", "pos": "lượng từ", "meaning": "cái, người (lượng từ chung)", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "哥哥", "pinyin": "gēge", "pos": "danh từ", "meaning": "anh trai", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "呢", "pinyin": "ne", "pos": "trợ từ", "meaning": "thế còn... / đâu?", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "没有", "pinyin": "méiyǒu", "pos": "động từ", "meaning": "không có", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "家", "pinyin": "jiā", "pos": "danh từ", "meaning": "nhà, gia đình", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "几", "pinyin": "jǐ", "pos": "đại từ", "meaning": "mấy, bao nhiêu (thường <10)", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "口", "pinyin": "kǒu", "pos": "lượng từ", "meaning": "lượng từ cho thành viên gia đình", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "爸爸", "pinyin": "bàba", "pos": "danh từ", "meaning": "bố, ba", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "妈妈", "pinyin": "māma", "pos": "danh từ", "meaning": "mẹ, má", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "妹妹", "pinyin": "mèimei", "pos": "danh từ", "meaning": "em gái", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "和", "pinyin": "hé", "pos": "liên từ", "meaning": "và", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "儿子", "pinyin": "érzi", "pos": "danh từ", "meaning": "con trai", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "孩子", "pinyin": "háizi", "pos": "danh từ", "meaning": "con cái", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "女儿", "pinyin": "nǚ'ér", "pos": "danh từ", "meaning": "con gái", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "岁", "pinyin": "suì", "pos": "lượng từ", "meaning": "tuổi", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "他", "pinyin": "tā", "pos": "đại từ", "meaning": "anh ấy", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "今年", "pinyin": "jīnnián", "pos": "danh từ", "meaning": "năm nay", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "多", "pinyin": "duō", "pos": "tính từ", "meaning": "nhiều", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "大", "pinyin": "dà", "pos": "tính từ", "meaning": "to, lớn", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": false}, {"hanzi": "少", "pinyin": "shǎo", "pos": "tính từ", "meaning": "ít", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "两", "pinyin": "liǎng", "pos": "số từ", "meaning": "hai (trước lượng từ)", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "百", "pinyin": "bǎi", "pos": "số từ", "meaning": "trăm", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "千", "pinyin": "qiān", "pos": "số từ", "meaning": "nghìn", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "万", "pinyin": "wàn", "pos": "số từ", "meaning": "vạn", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "去年", "pinyin": "qùnián", "pos": "danh từ", "meaning": "năm ngoái", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "明年", "pinyin": "míngnián", "pos": "danh từ", "meaning": "năm sau", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "弟弟", "pinyin": "dìdi", "pos": "danh từ", "meaning": "em trai", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "孩子们", "pinyin": "háizimen", "pos": "cụm từ", "meaning": "các em nhỏ", "lesson": "Bài 4: 我有两个孩子", "topic": "Gia đình – Số lượng – Tuổi tác", "notes": "", "example": "", "is_extended": true}, {"hanzi": "今天", "pinyin": "jīntiān", "pos": "danh từ", "meaning": "hôm nay", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "号", "pinyin": "hào", "pos": "danh từ", "meaning": "ngày (dùng khi nói)", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "月", "pinyin": "yuè", "pos": "danh từ", "meaning": "tháng", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "日", "pinyin": "rì", "pos": "danh từ", "meaning": "ngày (dùng khi viết)", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "星期", "pinyin": "xīngqī", "pos": "danh từ", "meaning": "tuần, thứ", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "星期日/天", "pinyin": "xīngqīrì/tiān", "pos": "danh từ", "meaning": "chủ nhật", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "休息", "pinyin": "xiūxi", "pos": "động từ", "meaning": "nghỉ ngơi", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "会", "pinyin": "huì", "pos": "trợ đt", "meaning": "biết (qua học tập)", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "做饭", "pinyin": "zuòfàn", "pos": "động-tân", "meaning": "nấu cơm", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "做", "pinyin": "zuò", "pos": "động từ", "meaning": "làm, nấu", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "面条儿", "pinyin": "miàntiáor", "pos": "danh từ", "meaning": "mì sợi", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "饺子", "pinyin": "jiǎozi", "pos": "danh từ", "meaning": "há cảo / sủi cảo", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "一些", "pinyin": "yìxiē", "pos": "lượng từ", "meaning": "một ít, một chút", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "菜", "pinyin": "cài", "pos": "danh từ", "meaning": "rau, món ăn", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "下班", "pinyin": "xiàbān", "pos": "động-tân", "meaning": "tan làm", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "新", "pinyin": "xīn", "pos": "tính từ", "meaning": "mới", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "电脑", "pinyin": "diànnǎo", "pos": "danh từ", "meaning": "máy tính", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "真", "pinyin": "zhēn", "pos": "phó từ", "meaning": "thật, thực sự", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "好看", "pinyin": "hǎokàn", "pos": "tính từ", "meaning": "đẹp, ưa nhìn", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "喜欢", "pinyin": "xǐhuan", "pos": "động từ", "meaning": "thích", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "它", "pinyin": "tā", "pos": "đại từ", "meaning": "nó (chỉ vật/con vật)", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": false}, {"hanzi": "昨天", "pinyin": "zuótiān", "pos": "danh từ", "meaning": "hôm qua", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "明天", "pinyin": "míngtiān", "pos": "danh từ", "meaning": "ngày mai", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "上班", "pinyin": "shàngbān", "pos": "động-tân", "meaning": "đi làm", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "旧", "pinyin": "jiù", "pos": "tính từ", "meaning": "cũ", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "看书", "pinyin": "kànshū", "pos": "động-tân", "meaning": "đọc sách", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "看电视", "pinyin": "kàn diànshì", "pos": "động-tân", "meaning": "xem TV", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "看电影", "pinyin": "kàn diànyǐng", "pos": "động-tân", "meaning": "xem phim", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "小狗", "pinyin": "xiǎogǒu", "pos": "danh từ", "meaning": "chó con", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "衣服", "pinyin": "yīfu", "pos": "danh từ", "meaning": "quần áo", "lesson": "Bài 5: 今天我休息", "topic": "Ngày tháng – Thứ – Khả năng – Ăn uống", "notes": "", "example": "", "is_extended": true}, {"hanzi": "手机", "pinyin": "shǒujī", "pos": "danh từ", "meaning": "điện thoại di động", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "电话", "pinyin": "diànhuà", "pos": "danh từ", "meaning": "điện thoại bàn", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "号", "pinyin": "hào", "pos": "danh từ", "meaning": "số, mã", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "明天", "pinyin": "míngtiān", "pos": "danh từ", "meaning": "ngày mai", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "去", "pinyin": "qù", "pos": "động từ", "meaning": "đi", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "哪儿", "pinyin": "nǎr", "pos": "đại từ", "meaning": "ở đâu", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "想", "pinyin": "xiǎng", "pos": "trợ đt", "meaning": "muốn (làm gì)", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "超市", "pinyin": "chāoshì", "pos": "danh từ", "meaning": "siêu thị", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "买", "pinyin": "mǎi", "pos": "động từ", "meaning": "mua", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "东西", "pinyin": "dōngxi", "pos": "danh từ", "meaning": "đồ, đồ đạc", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "些", "pinyin": "xiē", "pos": "lượng từ", "meaning": "một vài", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "牛奶", "pinyin": "niúnǎi", "pos": "danh từ", "meaning": "sữa bò", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "吃", "pinyin": "chī", "pos": "động từ", "meaning": "ăn", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "晚饭", "pinyin": "wǎnfàn", "pos": "danh từ", "meaning": "cơm tối", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "那边", "pinyin": "nàbiān", "pos": "danh từ", "meaning": "bên đó, đằng kia", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "包子", "pinyin": "bāozi", "pos": "danh từ", "meaning": "bánh bao", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "非常", "pinyin": "fēicháng", "pos": "phó từ", "meaning": "rất, vô cùng", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "好吃", "pinyin": "hǎochī", "pos": "tính từ", "meaning": "ngon", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "米饭", "pinyin": "mǐfàn", "pos": "danh từ", "meaning": "cơm trắng", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "怎么", "pinyin": "zěnme", "pos": "đại từ", "meaning": "như thế nào", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "坐", "pinyin": "zuò", "pos": "động từ", "meaning": "ngồi, đi (phương tiện)", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "出租车", "pinyin": "chūzūchē", "pos": "danh từ", "meaning": "xe taxi", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "西安饭店", "pinyin": "Xi'ān Fàndiàn", "pos": "tên riêng", "meaning": "nhà hàng Tây An", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": false}, {"hanzi": "这边", "pinyin": "zhèbiān", "pos": "đại từ", "meaning": "bên này", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "门牌号", "pinyin": "ménpái hào", "pos": "danh từ", "meaning": "số nhà", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "银行", "pinyin": "yínháng", "pos": "danh từ", "meaning": "ngân hàng", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "书店", "pinyin": "shūdiàn", "pos": "danh từ", "meaning": "hiệu sách", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "地铁", "pinyin": "dìtiě", "pos": "danh từ", "meaning": "tàu điện ngầm", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "公交车", "pinyin": "gōngjiāochē", "pos": "danh từ", "meaning": "xe buýt", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "飞机", "pinyin": "fēijī", "pos": "danh từ", "meaning": "máy bay", "lesson": "Bài 6: 你的手机号是多少", "topic": "Liên động – Mua sắm – Điện thoại", "notes": "", "example": "", "is_extended": true}, {"hanzi": "现在", "pinyin": "xiànzài", "pos": "danh từ", "meaning": "hiện tại, bây giờ", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "点", "pinyin": "diǎn", "pos": "danh từ", "meaning": "giờ", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "早上", "pinyin": "zǎoshang", "pos": "danh từ", "meaning": "buổi sáng sớm", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "上午", "pinyin": "shàngwǔ", "pos": "danh từ", "meaning": "buổi sáng", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "分", "pinyin": "fēn", "pos": "danh từ", "meaning": "phút", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "课", "pinyin": "kè", "pos": "danh từ", "meaning": "tiết học, lớp, môn", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "下午", "pinyin": "xiàwǔ", "pos": "danh từ", "meaning": "buổi chiều", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "见", "pinyin": "jiàn", "pos": "động từ", "meaning": "gặp, gặp mặt", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "吧", "pinyin": "ba", "pos": "trợ từ", "meaning": "nhé, đi, nhỉ (đề nghị)", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "电影院", "pinyin": "diànyǐngyuàn", "pos": "danh từ", "meaning": "rạp chiếu phim", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "看", "pinyin": "kàn", "pos": "động từ", "meaning": "xem, nhìn, đọc", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "电影", "pinyin": "diànyǐng", "pos": "danh từ", "meaning": "phim", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "事", "pinyin": "shì", "pos": "danh từ", "meaning": "sự, việc", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "上课", "pinyin": "shàngkè", "pos": "động-tân", "meaning": "lên lớp, đi học", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "呢", "pinyin": "ne", "pos": "trợ từ", "meaning": "nhấn mạnh câu trần thuật", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "半", "pinyin": "bàn", "pos": "số từ", "meaning": "một nửa, rưỡi", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "下课", "pinyin": "xiàkè", "pos": "động-tân", "meaning": "tan học", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "在", "pinyin": "zài", "pos": "giới từ", "meaning": "tại, ở", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "家", "pinyin": "jiā", "pos": "danh từ", "meaning": "nhà", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "里", "pinyin": "lǐ / li", "pos": "phương vị", "meaning": "bên trong", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "晚上", "pinyin": "wǎnshang", "pos": "danh từ", "meaning": "buổi tối", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "医院", "pinyin": "yīyuàn", "pos": "danh từ", "meaning": "bệnh viện", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "上班", "pinyin": "shàngbān", "pos": "động-tân", "meaning": "đi làm", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "店", "pinyin": "diàn", "pos": "danh từ", "meaning": "tiệm, cửa hàng", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "菜", "pinyin": "cài", "pos": "danh từ", "meaning": "rau, món ăn", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "分钟", "pinyin": "fēnzhōng", "pos": "lượng từ", "meaning": "phút (khoảng thời gian)", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "后", "pinyin": "hòu", "pos": "phương vị", "meaning": "sau, sau đó", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "刻", "pinyin": "kè", "pos": "lượng từ", "meaning": "15 phút", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "差", "pinyin": "chà", "pos": "danh từ", "meaning": "kém (giờ)", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "睡觉", "pinyin": "shuìjiào", "pos": "động-tân", "meaning": "ngủ", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "见面", "pinyin": "jiànmiàn", "pos": "động-tân", "meaning": "gặp mặt", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "喝茶", "pinyin": "hē chá", "pos": "động-tân", "meaning": "uống trà", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "起床", "pinyin": "qǐchuáng", "pos": "động-tân", "meaning": "thức dậy", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "开会", "pinyin": "kāihuì", "pos": "động-tân", "meaning": "họp", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "回家", "pinyin": "huíjiā", "pos": "động-tân", "meaning": "về nhà", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "面包店", "pinyin": "miànbāodiàn", "pos": "danh từ", "meaning": "tiệm bánh mì", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "商店", "pinyin": "shāngdiàn", "pos": "danh từ", "meaning": "cửa hàng", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "邮局", "pinyin": "yóujú", "pos": "danh từ", "meaning": "bưu điện", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "药局", "pinyin": "yàojú", "pos": "danh từ", "meaning": "hiệu thuốc", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "餐厅", "pinyin": "cāntīng", "pos": "danh từ", "meaning": "nhà hàng", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "花店", "pinyin": "huādiàn", "pos": "danh từ", "meaning": "tiệm hoa", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "咖啡店", "pinyin": "kāfēidiàn", "pos": "danh từ", "meaning": "quán cà phê", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "奶茶店", "pinyin": "nǎichádiàn", "pos": "danh từ", "meaning": "quán trà sữa", "lesson": "Bài 7: 我晚上六点半下班", "topic": "Thời gian – Lịch trình – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "房间", "pinyin": "fángjiān", "pos": "danh từ", "meaning": "phòng, căn phòng", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "外", "pinyin": "wài", "pos": "phương vị", "meaning": "bên ngoài", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "只", "pinyin": "zhī", "pos": "lượng từ", "meaning": "con (cho động vật)", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "小", "pinyin": "xiǎo", "pos": "tính từ", "meaning": "bé, nhỏ", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "猫", "pinyin": "māo", "pos": "danh từ", "meaning": "mèo", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "没", "pinyin": "méi", "pos": "phó từ", "meaning": "chưa, vẫn chưa / không", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "看见", "pinyin": "kànjiàn", "pos": "động từ", "meaning": "(đã) nhìn thấy", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "桌子", "pinyin": "zhuōzi", "pos": "danh từ", "meaning": "cái bàn", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "下", "pinyin": "xià", "pos": "phương vị", "meaning": "bên dưới", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "漂亮", "pinyin": "piàoliang", "pos": "tính từ", "meaning": "xinh, đẹp", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "学校", "pinyin": "xuéxiào", "pos": "danh từ", "meaning": "trường học", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "书店", "pinyin": "shūdiàn", "pos": "danh từ", "meaning": "hiệu sách", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "前", "pinyin": "qián", "pos": "phương vị", "meaning": "phía trước", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "能", "pinyin": "néng", "pos": "trợ đt", "meaning": "có thể (năng lực/điều kiện)", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "到", "pinyin": "dào", "pos": "động từ", "meaning": "đến", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "午饭", "pinyin": "wǔfàn", "pos": "danh từ", "meaning": "cơm trưa", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "饭", "pinyin": "fàn", "pos": "danh từ", "meaning": "cơm, bữa ăn", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "大", "pinyin": "dà", "pos": "tính từ", "meaning": "to, lớn", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "病人", "pinyin": "bìngrén", "pos": "danh từ", "meaning": "bệnh nhân", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "多", "pinyin": "duō", "pos": "tính từ", "meaning": "nhiều", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "医生", "pinyin": "yīshēng", "pos": "danh từ", "meaning": "bác sĩ", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "工作", "pinyin": "gōngzuò", "pos": "động từ", "meaning": "công việc / làm việc", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": false}, {"hanzi": "狗", "pinyin": "gǒu", "pos": "danh từ", "meaning": "chó", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "鸟", "pinyin": "niǎo", "pos": "danh từ", "meaning": "chim", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "房子", "pinyin": "fángzi", "pos": "danh từ", "meaning": "ngôi nhà", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "椅子", "pinyin": "yǐzi", "pos": "danh từ", "meaning": "cái ghế", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "书包", "pinyin": "shūbāo", "pos": "danh từ", "meaning": "cặp sách", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "盒子", "pinyin": "hézi", "pos": "danh từ", "meaning": "cái hộp", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "职员", "pinyin": "zhíyuán", "pos": "danh từ", "meaning": "nhân viên", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "警察", "pinyin": "jǐngchá", "pos": "danh từ", "meaning": "cảnh sát", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "自由职业者", "pinyin": "zìyóu zhíyèzhě", "pos": "cụm từ", "meaning": "nhân viên tự do / freelancer", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "吃辣", "pinyin": "chī là", "pos": "động-tân", "meaning": "ăn cay", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "问问题", "pinyin": "wèn wèntí", "pos": "động-tân", "meaning": "hỏi câu hỏi", "lesson": "Bài 8: 我爸爸也在医院工作", "topic": "Phương vị – Khả năng – Nghề nghiệp", "notes": "", "example": "", "is_extended": true}, {"hanzi": "前边", "pinyin": "qiánbian", "pos": "phương vị", "meaning": "phía trước", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "边", "pinyin": "bian / biān", "pos": "hậu tố", "meaning": "bên, phía", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "家", "pinyin": "jiā", "pos": "lượng từ", "meaning": "lượng từ cho quán ăn, cửa tiệm, công ty, bệnh viện...", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "那个", "pinyin": "nàge", "pos": "đại từ", "meaning": "cái kia, người kia", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "外边", "pinyin": "wàibian", "pos": "phương vị", "meaning": "bên ngoài", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "上", "pinyin": "shang / shàng", "pos": "phương vị", "meaning": "(phía/bên) trên", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "本", "pinyin": "běn", "pos": "lượng từ", "meaning": "cuốn, quyển (sách, vở, tạp chí)", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "那", "pinyin": "nà", "pos": "đại từ", "meaning": "kia", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "第", "pinyin": "dì", "pos": "hậu tố", "meaning": "thứ (tiền tố tạo số thứ tự)", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "学习", "pinyin": "xuéxí", "pos": "động từ", "meaning": "học, học tập", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "做", "pinyin": "zuò", "pos": "động từ", "meaning": "làm", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "白天", "pinyin": "báitiān", "pos": "danh từ", "meaning": "ban ngày", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "读书", "pinyin": "dúshū", "pos": "động-tân", "meaning": "đọc sách", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "和", "pinyin": "hé", "pos": "liên từ", "meaning": "và, cùng (với)", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "朋友", "pinyin": "péngyou", "pos": "danh từ", "meaning": "bạn bè", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "唱", "pinyin": "chàng", "pos": "động từ", "meaning": "hát", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "歌", "pinyin": "gē", "pos": "danh từ", "meaning": "bài hát", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "好听", "pinyin": "hǎotīng", "pos": "tính từ", "meaning": "(nghe) hay", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "电视", "pinyin": "diànshì", "pos": "danh từ", "meaning": "tivi", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": false}, {"hanzi": "路边", "pinyin": "lùbiān", "pos": "danh từ", "meaning": "ven đường", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "河边", "pinyin": "hébiān", "pos": "danh từ", "meaning": "bờ sông", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "杂志", "pinyin": "zázhì", "pos": "danh từ", "meaning": "tạp chí", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "小说", "pinyin": "xiǎoshuō", "pos": "danh từ", "meaning": "tiểu thuyết", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "风景", "pinyin": "fēngjǐng", "pos": "danh từ", "meaning": "phong cảnh", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "公园", "pinyin": "gōngyuán", "pos": "danh từ", "meaning": "công viên", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "咖啡馆", "pinyin": "kāfēiguǎn", "pos": "danh từ", "meaning": "quán cà phê", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "听", "pinyin": "tīng", "pos": "động từ", "meaning": "nghe", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "听音乐", "pinyin": "tīng yīnyuè", "pos": "cụm động từ", "meaning": "nghe nhạc", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "玩游戏", "pinyin": "wán yóuxì", "pos": "cụm động từ", "meaning": "chơi game", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "玩儿", "pinyin": "wánr", "pos": "động từ", "meaning": "chơi (khẩu ngữ)", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "做运动", "pinyin": "zuò yùndòng", "pos": "cụm động từ", "meaning": "tập thể dục", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "做作业", "pinyin": "zuò zuòyè", "pos": "cụm động từ", "meaning": "làm bài tập", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}, {"hanzi": "小店", "pinyin": "xiǎodiàn", "pos": "danh từ", "meaning": "cửa hàng nhỏ", "lesson": "Bài 9: 我明天上午在学校学习", "topic": "Câu tồn hiện – Thứ tự – Địa điểm", "notes": "", "example": "", "is_extended": true}], "phrases": [{"category": "Chào – cảm – xin lỗi", "hanzi": "大家好 / 你们好", "pinyin": "dàjiā hǎo / nǐmen hǎo", "meaning": "Chào mọi người / Chào các bạn"}, {"category": "Chào – cảm – xin lỗi", "hanzi": "早上好 / 晚上好", "pinyin": "zǎoshang hǎo / wǎnshang hǎo", "meaning": "Chào buổi sáng / Chào buổi tối"}, {"category": "Chào – cảm – xin lỗi", "hanzi": "认识你很高兴", "pinyin": "rènshi nǐ hěn gāoxìng", "meaning": "Rất vui được làm quen với bạn"}, {"category": "Chào – cảm – xin lỗi", "hanzi": "不客气 / 不用谢", "pinyin": "bú kèqi / bú yòng xiè", "meaning": "Không có gì / Đừng khách sáo"}, {"category": "Gia đình & số lượng", "hanzi": "几口人 / 四口人", "pinyin": "jǐ kǒu rén / sì kǒu rén", "meaning": "Mấy người / 4 người (trong nhà)"}, {"category": "Gia đình & số lượng", "hanzi": "两个哥哥 / 一只小猫", "pinyin": "liǎng gè gēge / yì zhī xiǎo māo", "meaning": "2 anh trai / 1 con mèo nhỏ"}, {"category": "Gia đình & số lượng", "hanzi": "很多病人 / 一些菜", "pinyin": "hěn duō bìngrén / yìxiē cài", "meaning": "Nhiều bệnh nhân / Một ít món ăn"}, {"category": "Ăn uống & mua sắm", "hanzi": "做饭 / 做面条儿", "pinyin": "zuòfàn / zuò miàntiáor", "meaning": "Nấu cơm / Làm mì sợi"}, {"category": "Ăn uống & mua sắm", "hanzi": "买东西 / 买牛奶", "pinyin": "mǎi dōngxi / mǎi niúnǎi", "meaning": "Mua đồ / Mua sữa bò"}, {"category": "Ăn uống & mua sắm", "hanzi": "吃晚饭 / 非常好吃", "pinyin": "chī wǎnfàn / fēicháng hǎochī", "meaning": "Ăn tối / Rất ngon"}, {"category": "Thời gian & lịch trình", "hanzi": "几点 / 六点半", "pinyin": "jǐ diǎn / liù diǎn bàn", "meaning": "Mấy giờ / 6 giờ rưỡi"}, {"category": "Thời gian & lịch trình", "hanzi": "上课 / 下课 / 上班 / 下班", "pinyin": "shàngkè / xiàkè / shàngbān / xiàbān", "meaning": "Vào lớp / Tan học / Đi làm / Tan làm"}, {"category": "Thời gian & lịch trình", "hanzi": "十分钟后 / 明天见", "pinyin": "shí fēnzhōng hòu / míngtiān jiàn", "meaning": "10 phút sau / Ngày mai gặp"}, {"category": "Địa điểm & phương vị", "hanzi": "在家里 / 在医院 / 在学校", "pinyin": "zài jiālǐ / zài yīyuàn / zài xuéxiào", "meaning": "Ở nhà / Ở bệnh viện / Ở trường"}, {"category": "Địa điểm & phương vị", "hanzi": "桌子上 / 桌子下 / 书店前", "pinyin": "zhuōzi shàng / zhuōzi xià / shūdiàn qián", "meaning": "Trên bàn / Dưới bàn / Trước hiệu sách"}, {"category": "Địa điểm & phương vị", "hanzi": "坐出租车去", "pinyin": "zuò chūzūchē qù", "meaning": "Đi taxi tới"}, {"category": "Cụm từ giao tiếp", "hanzi": "你好", "pinyin": "nǐhǎo", "meaning": "xin chào"}, {"category": "Cụm từ giao tiếp", "hanzi": "不客气", "pinyin": "bú kèqi", "meaning": "đừng khách sáo / không có gì"}, {"category": "Cụm từ giao tiếp", "hanzi": "同学们", "pinyin": "tóngxuémen", "meaning": "các bạn học"}, {"category": "Cụm từ giao tiếp", "hanzi": "不用谢", "pinyin": "bú yòng xiè", "meaning": "không cần cảm ơn"}, {"category": "Cụm từ giao tiếp", "hanzi": "数学老师", "pinyin": "shùxué lǎoshī", "meaning": "giáo viên toán"}, {"category": "Cụm từ giao tiếp", "hanzi": "音乐老师", "pinyin": "yīnyuè lǎoshī", "meaning": "giáo viên nhạc"}, {"category": "Cụm từ giao tiếp", "hanzi": "英语老师", "pinyin": "yīngyǔ lǎoshī", "meaning": "giáo viên tiếng Anh"}, {"category": "Cụm từ giao tiếp", "hanzi": "没关系", "pinyin": "méi guānxi", "meaning": "không sao, không có gì"}, {"category": "Cụm từ giao tiếp", "hanzi": "孩子们", "pinyin": "háizimen", "meaning": "các em nhỏ"}, {"category": "Cụm từ giao tiếp", "hanzi": "自由职业者", "pinyin": "zìyóu zhíyèzhě", "meaning": "nhân viên tự do / freelancer"}, {"category": "Địa điểm & lượng từ 家 (Bài 9)", "hanzi": "一家饭店 / 一家超市 / 一家公司", "pinyin": "yì jiā fàndiàn / chāoshì / gōngsī", "meaning": "Một nhà hàng / siêu thị / công ty"}, {"category": "Địa điểm & lượng từ 家 (Bài 9)", "hanzi": "一家医院 / 一家银行 / 一家咖啡馆", "pinyin": "yì jiā yīyuàn / yínháng / kāfēiguǎn", "meaning": "Một bệnh viện / ngân hàng / quán cà phê"}, {"category": "Phương vị & chỉ định (Bài 9)", "hanzi": "前边 / 外边 / 椅子上 / 桌子上", "pinyin": "qiánbian / wàibian / yǐzi shang / zhuōzi shang", "meaning": "Phía trước / bên ngoài / trên ghế / trên bàn"}, {"category": "Phương vị & chỉ định (Bài 9)", "hanzi": "那个人 / 那本书 / 这本书", "pinyin": "nàge rén / nà běn shū / zhè běn shū", "meaning": "Người kia / quyển sách kia / quyển sách này"}, {"category": "Số thứ tự với 第 (Bài 9)", "hanzi": "第一、第二、第三 / 第九课", "pinyin": "dì yī, dì èr, dì sān / dì jiǔ kè", "meaning": "Thứ nhất, thứ hai, thứ ba / Bài thứ 9"}, {"category": "Số thứ tự với 第 (Bài 9)", "hanzi": "第一个学生 / 第二本中文书", "pinyin": "dì yí gè xuéshēng / dì èr běn Zhōngwén shū", "meaning": "Học sinh thứ nhất / Quyển sách tiếng Trung thứ hai"}, {"category": "Hoạt động & giải trí (Bài 9)", "hanzi": "在学校学习 / 在家读书", "pinyin": "zài xuéxiào xuéxí / zài jiā dúshū", "meaning": "Học tập ở trường / Đọc sách ở nhà"}, {"category": "Hoạt động & giải trí (Bài 9)", "hanzi": "唱中文歌 / 听音乐 / 看电视", "pinyin": "chàng Zhōngwén gē / tīng yīnyuè / kàn diànshì", "meaning": "Hát nhạc Trung / Nghe nhạc / Xem tivi"}, {"category": "Hoạt động & giải trí (Bài 9)", "hanzi": "和朋友玩游戏 / 和小狗玩", "pinyin": "hé péngyou wán yóuxì / hé xiǎo gǒu wán", "meaning": "Chơi game cùng bạn / Chơi với chó con"}, {"category": "Cụm động từ", "hanzi": "听音乐", "pinyin": "tīng yīnyuè", "meaning": "nghe nhạc"}, {"category": "Cụm động từ", "hanzi": "玩游戏", "pinyin": "wán yóuxì", "meaning": "chơi game"}, {"category": "Cụm động từ", "hanzi": "做运动", "pinyin": "zuò yùndòng", "meaning": "tập thể dục"}, {"category": "Cụm động từ", "hanzi": "做作业", "pinyin": "zuò zuòyè", "meaning": "làm bài tập"}], "question_patterns": [{"title": "1. Câu hỏi 吗 (Có – Không)", "pattern": "S + V/Adj + 吗？", "examples": "你忙吗？(Bạn bận không?) | 你会做饭吗？(Bạn biết nấu cơm không?) | 下午两点你能到吗？(2 giờ chiều bạn đến được không?)"}, {"title": "2. Câu hỏi chính – phản (Khẳng định – Phủ định)", "pattern": "V + 不/没 + V ?", "examples": "他们会不会做面条儿？(Họ có biết làm mì không?) | 你想不想去？(Bạn có muốn đi không?)"}, {"title": "3. Câu hỏi với 什么 (Tên, nghề nghiệp, món ăn, đồ vật)", "pattern": "S + V + 什么？", "examples": "请问，你叫什么名字？(Xin hỏi bạn tên gì?) | 你做什么工作？(Bạn làm nghề gì?) | 你想吃什么？(Bạn muốn ăn gì?)"}, {"title": "4. Câu hỏi với 谁 (Danh tính, sở hữu)", "pattern": "这是谁？ / 这是谁的……？", "examples": "这是谁？ / 这是谁的手机？(Đây là ai? / Đây là điện thoại của ai?)"}, {"title": "5. Câu hỏi với 哪 / 哪儿 (Quốc tịch, nơi chốn)", "pattern": "……哪国人？ / ……在哪儿？", "examples": "你是哪国人？(Bạn là người nước nào?) | 你去哪儿？(Bạn đi đâu?) | 小猫在哪儿呢？(Mèo con ở đâu thế?)"}, {"title": "6. Câu hỏi số lượng & tuổi tác (几 / 多少)", "pattern": "几 + lượng từ / 多少 + danh từ", "examples": "你家有几口人？(Nhà bạn mấy người?) | 她有多少个学生？(Cô ấy có bao nhiêu HS?) | 你的手机号是多少？(SĐT của bạn là bao nhiêu?) | 您儿子几岁？ / 您女儿多大？"}, {"title": "7. Câu hỏi thời gian (几号 / 星期几 / 几点)", "pattern": "今天几号？ / 星期几？ / 几点？", "examples": "今天几号？(Hôm nay mùng mấy?) | 今天星期几？(Hôm nay thứ mấy?) | 现在几点？(Bây giờ mấy giờ?)"}, {"title": "8. Câu hỏi cách thức (怎么)", "pattern": "怎么 + V (+ O) ?", "examples": "我们怎么去？(Chúng ta đi thế nào?) | 这个菜怎么做？(Món này làm thế nào?)"}, {"title": "9. Câu hỏi lược / phản hỏi (……呢？)", "pattern": "……呢？", "examples": "我有两个哥哥，你呢？(Tôi có 2 anh trai, còn bạn?) | 我的手机呢？(Điện thoại tôi đâu?)"}, {"title": "10. [Bài 9] Hỏi sự tồn tại / đồ vật", "pattern": "Nơi chốn + 有什么 / 有几 + lượng từ + N？", "examples": "学校前边有什么？(Trước trường có gì?) | 桌子上有几本书？(Trên bàn có mấy quyển sách?)"}, {"title": "11. [Bài 9] Hỏi vị trí đồ vật / con vật", "pattern": "N + 在哪儿？", "examples": "小猫在哪儿？(Mèo con ở đâu?) | 书在哪儿？(Sách ở đâu?)"}, {"title": "12. [Bài 9] Hỏi thời gian gặp mặt", "pattern": "……几点见？", "examples": "他们晚上几点见？(Họ gặp nhau mấy giờ tối?)"}, {"title": "13. [Bài 9] Hỏi kế hoạch / hoạt động", "pattern": "……做什么？ / 在做什么？", "examples": "明天星期六，你做什么？(Mai thứ Bảy bạn làm gì?) | 你在做什么？(Bạn đang làm gì?)"}, {"title": "14. [Bài 9] Hỏi xác nhận đề nghị", "pattern": "……，好吗？", "examples": "我们七点在电影院外边见，好吗？(7 giờ mình gặp ở ngoài rạp chiếu phim nhé?)"}], "grammar_notes": [{"title": "Trật tự câu cơ bản (S – V – O)", "content": "Chủ ngữ + Động từ + Tân ngữ. VD: 我叫陈天中。| 我是学生。"}, {"title": "Trợ từ kết cấu 的 (de)", "content": "Định ngữ + 的 + Danh từ (chỉ sở hữu). Có thể lược bỏ 的 khi trước là đại từ nhân xưng và sau là người thân/thầy cô/bạn bè (我妈妈, 我老师)."}, {"title": "Phó từ 也 (yě – cũng)", "content": "Luôn đứng SAU chủ ngữ và TRƯỚC động từ/tính từ/不/没. VD: 我也是越南人。| 我也不会做饭。"}, {"title": "Câu chữ 有 (yǒu – có)", "content": "Phủ định dùng 没 / 没有 (không dùng 不有). VD: 我有两个哥哥。| 我没有哥哥。"}, {"title": "Phân biệt 二 (èr) và 两 (liǎng)", "content": "Dùng 二 khi đếm số, số thứ tự (第二). Dùng 两 khi đứng trước lượng từ (两个人, 两口人, 两本书)."}, {"title": "Phân biệt 几岁 và 多大", "content": "几岁 thường hỏi trẻ nhỏ (<10 tuổi). 多大 dùng phổ biến cho người lớn và >10 tuổi."}, {"title": "Biến điệu của 不 và 一", "content": "不 đọc thành bú trước thanh 4 (不是 bú shì, 不客气 bú kèqi). 一 đọc thành yì trước thanh 1/2/3 (一天 yì tiān), thành yí trước thanh 4 (一个 yí gè)."}, {"title": "Câu liên động (连动句)", "content": "S + V1 (+ O1) + V2 (+ O2)... biểu thị mục đích hoặc phương thức. VD: 我想去超市买牛奶。| 我们坐出租车去西安饭店。"}, {"title": "Trợ từ ngữ khí 吧 & 呢", "content": "吧 đặt cuối câu để đề nghị/rủ rê nhẹ nhàng (我们走吧). 呢 dùng cuối câu hỏi lược (你呢？) hoặc nhấn mạnh câu trần thuật (我明天还要上课呢。)."}, {"title": "Phân biệt 能 (néng) và 会 (huì)", "content": "会 chỉ kỹ năng do học tập/rèn luyện (我会做饭). 能 chỉ khả năng do hoàn cảnh, thể lực hoặc xin phép (我下午两点能到。| 老师，我能问一个问题吗？)."}, {"title": "[Bài 9] Câu tồn hiện (存现句) với 有 / 是", "content": "Nơi chốn + 有 + Số lượng + Danh từ (tồn tại chung, VD: 学校前边有一家电影院。). | Nơi chốn + 是 + Danh từ xác định (chỉ đích danh, VD: 电影院的前边是一家超市。). Phủ định: 有 → 没有 (không kèm số lượng, VD: 桌子上没有小猫), 是 → 不是。"}, {"title": "[Bài 9] Trật tự trạng ngữ thời gian & nơi chốn", "content": "Chủ ngữ + [TN thời gian] + [TN nơi chốn] + Động từ... VD: 我明天上午在学校学习。| 陈天中明天中午在学校吃午饭。 Có thể đảo TN thời gian lên đầu câu để nhấn mạnh; phủ định đặt 没/不 trước cụm trạng ngữ/động từ."}, {"title": "[Bài 9] Cách dùng 第 (số thứ tự)", "content": "第 + số đếm (第一) | 第 + số + lượng từ (第一个) | 第 + số + lượng từ + danh từ (第一个学生, 第二本中文书)."}, {"title": "[Bài 9] Phân biệt 读书 vs 看书 & 听 vs 好听", "content": "读书 thiên về học tập/đọc sách học thuật (在家里读书); 看书 rộng hơn (đọc sách nói chung). 听 là động từ nghe; 好听 là tính từ nhận xét âm thanh/giọng hát nghe hay (她唱得很好听)."}, {"title": "[Từ phụ – Lượng từ] 个 / 口 / 只 / 岁 / 些 / 分钟 / 本 / 台 / 张 / 把", "content": "Công thức: Số từ + Lượng từ + Danh từ. VD: 一个人, 两个哥哥, 三口人, 一只小猫, 今年二十二岁, 一些菜, 十分钟, 两本书, 一台电脑, 一张桌子, 四把椅子. (Lưu ý số 2 trước lượng từ dùng 两 liǎng)."}, {"title": "[Từ phụ – Trợ từ] 的 / 吗 / 呢 / 吧", "content": "的 (kết cấu/sở hữu: 我的手机). 吗 (hỏi Có–Không: 你忙吗？). 呢 (hỏi lược 你呢？ / hỏi vị trí 我的手机呢？ / nhấn mạnh trần thuật). 吧 (đề nghị/rủ rê: 我们走吧！)."}, {"title": "[Từ phụ – Phó từ] 不 / 没 / 也 / 很 / 非常 / 真 / 太 / 还 / 都", "content": "Luôn đứng TRƯỚC động từ / tính từ. 不 (hiện tại/tương lai, không dùng cho 有), 没/没有 (chưa/không có), 也 (cũng), 很/非常 (rất/cực kỳ), 真 (cảm thán thật là!), 太...了! (quá lắm!), 还 (vẫn, còn), 都 (đều)."}, {"title": "[Từ phụ – Giới từ, Liên từ & Hậu tố] 在 / 和 / 们", "content": "在 (tại/ở + địa điểm, hoặc đang làm gì + V). 和 (nối danh từ/đại từ A, B 和 C — không nối hai mệnh đề). 们 (số nhiều sau đại từ/danh từ chỉ người, không dùng sau số lượng cụ thể)."}, {"title": "[Từ phụ – Phương vị từ] 上 / 下 / 里 / 外 / 前 / 后 / 这边 / 那边", "content": "Công thức: Địa điểm/Vật + Phương vị từ. VD: 书在桌子上, 它在桌子下, 在家里, 房间外, 学校书店前, 车在饭店后边, 那边的包子非常好吃."}]}</script>
   <script>
 
 /* ── Standalone Offline Client-Side Engine (localStorage + File Importers + Export HTML Pack) ── */
@@ -1933,31 +1968,87 @@ kbd {
     const re = /([\u4e00-\u9fff\s/]+?)\s*[（(]([^）)]+)[）)]/g;
     let m;
     while ((m = re.exec(text)) !== null) {
-      const hz = m[1].replace(/^[\s,;、。.]+|[\s,;、。.]+$/g, "");
-      if (!CJK_RE.test(hz)) continue;
+      const hzRaw = m[1].replace(/^[\s,;、。.]+|[\s,;、。.]+$/g, "");
+      if (!CJK_RE.test(hzRaw)) continue;
       const inner = m[2].trim();
       const parts = inner.split(/\s*[–—\-:]\s*/);
-      const py = parts.length >= 2 ? parts[0].trim() : "";
-      const mg = parts.length >= 2 ? parts.slice(1).join(" - ").trim() : inner;
-      res.push({ hanzi: hz, pinyin: py, pos: "mở rộng", meaning: mg, lesson, is_extended: true });
+      const hasPy = parts.length >= 2 && !VI_ACCENT_RE.test(parts[0]);
+      const pyRaw = hasPy ? parts[0].trim() : "";
+      const mgRaw = hasPy ? parts.slice(1).join(" - ").trim() : inner;
+      const hzList = hzRaw.split("/").map((x) => x.trim()).filter((x) => CJK_RE.test(x));
+      const mgList = mgRaw.split("/").map((x) => x.trim());
+      const pyList = pyRaw ? pyRaw.split("/").map((x) => x.trim()) : [];
+      if (hzList.length > 1 && hzList.length === mgList.length) {
+        hzList.forEach((hz, i) => res.push({ hanzi: hz, pinyin: pyList[i] || "", pos: "mở rộng", meaning: mgList[i], lesson, is_extended: true }));
+      } else {
+        res.push({ hanzi: hzRaw, pinyin: pyRaw, pos: "mở rộng", meaning: mgRaw, lesson, is_extended: true });
+      }
     }
     return res;
   }
 
-  function parseFreeText(text, defaultLesson) {
+  const GRAMMAR_PROSE_RE = /^(?:câu\s+hỏi|trật\s+tự|trợ\s+tự|phó\s+từ|câu\s+chữ|câu\s+liên\s+động|câu\s+tồn\s+hiện|phân\s+biệt|biến\s+điệu|cách\s+dùng|công\s+thức|ví\s+dụ|vd\s*[:：]|hỏi\s+sự|hỏi\s+vị|hỏi\s+thời|hỏi\s+kế|hỏi\s+xác|lưu\s+ý|phần\s+[ivx]+)/i;
+  const VI_ACCENT_RE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/gi;
+
+  function isProseNotWordJS(text) {
+    const s = String(text || "").trim();
+    if (!s) return true;
+    if (GRAMMAR_PROSE_RE.test(s)) return true;
+    const accents = (s.match(VI_ACCENT_RE) || []).length;
+    if (s.length > 22 && accents >= 3) return true;
+    if (s.includes(":") && accents >= 2) return true;
+    return false;
+  }
+
+  function detectSectionJS(line) {
+    const s = String(line || "").trim();
+    const su = s.toUpperCase();
+    if (/^PHẦN\s+I[\.\s:]/.test(su)) return { sec: "vocab", lesson: null };
+    if (/^PHẦN\s+II[\.\s:]/.test(su)) return { sec: "phrase", lesson: null };
+    if (/^PHẦN\s+III[\.\s:]/.test(su)) return { sec: "pattern", lesson: null };
+    if (/^PHẦN\s+IV[\.\s:]/.test(su)) return { sec: "grammar", lesson: null };
+    if (/^PHẦN\s+V[\.\s:]/.test(su)) return { sec: "grammar", lesson: null };
+    const mVi = s.match(/^PHẦN\s+VI[\.\s:].*?(Bài\s*\d+\s*[:：].+)$/i);
+    if (mVi) return { sec: "vocab", lesson: mVi[1].trim() };
+    if (/^\d+[\.\)]\s*Từ\s+mới/i.test(s)) return { sec: "vocab", lesson: null };
+    if (/^\d+[\.\)]\s*Cụm\s+từ/i.test(s)) return { sec: "phrase", lesson: null };
+    if (/^\d+[\.\)]\s*(?:Các\s+dạng\s+)?câu\s+hỏi/i.test(s)) return { sec: "pattern", lesson: null };
+    if (/^\d+[\.\)]\s*Ngữ\s+pháp/i.test(s)) return { sec: "grammar", lesson: null };
+    if (/^\d+[\.\)]\s*(?:Lượng\s+từ|Trợ\s+từ|Phó\s+từ|Giới\s+từ|Phương\s+vị)/i.test(s)) return { sec: "grammar", lesson: null };
+    return null;
+  }
+
+  function parseFreeTextStructured(text, defaultLesson) {
     const words = [];
+    const phrases = [];
+    const grammar = [];
     let curLesson = defaultLesson || "Từ mới nhập vào";
+    let secMode = "vocab";
     let mdRows = [];
     const flushMd = () => {
       if (mdRows.length) {
         const clean = mdRows.filter((r) => !r.every((c) => /^:?-+:?$/.test(c.trim())));
-        words.push(...rowsToWords(clean, curLesson));
+        if (secMode === "vocab") {
+          words.push(...rowsToWords(clean, curLesson).filter((w) => !isProseNotWordJS(w.hanzi)));
+        } else if (secMode === "phrase") {
+          clean.forEach((r) => {
+            if (r.length >= 4 && CJK_RE.test(r[1])) phrases.push({ category: r[0] || curLesson, hanzi: r[1], pinyin: r[2] || "", meaning: r[3] || "" });
+            else if (r.length >= 3 && CJK_RE.test(r[0])) phrases.push({ category: curLesson, hanzi: r[0], pinyin: r[1] || "", meaning: r[2] || "" });
+          });
+        }
         mdRows = [];
       }
     };
     text.split(/\r?\n/).forEach((raw) => {
       const line = raw.trim();
       if (!line) { flushMd(); return; }
+      const secHit = detectSectionJS(line);
+      if (secHit) {
+        flushMd();
+        secMode = secHit.sec;
+        if (secHit.lesson) curLesson = secHit.lesson;
+        return;
+      }
       if (line.startsWith("|") && line.endsWith("|")) {
         mdRows.push(line.slice(1, -1).split("|").map((c) => c.trim()));
         return;
@@ -1965,35 +2056,66 @@ kbd {
       flushMd();
       if (LESSON_RE.test(line) && !line.includes("\t") && !line.includes("|")) {
         curLesson = line.replace(/\s*[（(][^）)]+[）)]\s*$/, "").trim();
+        secMode = "vocab";
+        return;
+      }
+      const cleanBullet = line.replace(/^(?:\d+[\.\)]\s*|[-•*+]\s+)/, "").trim();
+      // Route pattern / grammar sections OR Vietnamese grammar prose directly into grammar!
+      if (secMode === "pattern" || secMode === "grammar" || isProseNotWordJS(cleanBullet.split(/[|:\t]/)[0])) {
+        if ((secMode === "pattern" || secMode === "grammar" || GRAMMAR_PROSE_RE.test(cleanBullet)) && cleanBullet.includes(":")) {
+          const idx = cleanBullet.indexOf(":");
+          const title = cleanBullet.slice(0, idx).trim();
+          const content = cleanBullet.slice(idx + 1).trim();
+          if (title.length >= 4 && content.length >= 4) {
+            grammar.push({ item_type: secMode === "pattern" || /^câu hỏi/i.test(title) ? "pattern" : "grammar", title, pattern: "", content });
+          }
+        } else if (secMode === "grammar" && line.includes("|")) {
+          const cols = line.split("|").map((c) => c.trim()).filter(Boolean);
+          const hdrJoin = cols.join(" ").toLowerCase();
+          if (cols.length >= 3 && CJK_RE.test(cols[0]) && !/phạm vi sử dụng|cách dùng|ý nghĩa \/ sắc thái|ví dụ/.test(hdrJoin)) {
+            const title = `[Từ phụ / Ngữ pháp] ${cols[0]}${cols[1] ? ` (${cols[1]})` : ""}`;
+            const content = cols.slice(2).join(" — ");
+            grammar.push({ item_type: "grammar", title, pattern: "", content });
+          }
+        }
+        return;
+      }
+      if (secMode === "phrase") {
+        const parts = line.includes("|") ? line.split("|").map((p) => p.trim()) : line.includes("\t") ? line.split("\t").map((p) => p.trim()) : [];
+        if (parts.length >= 4 && CJK_RE.test(parts[1])) phrases.push({ category: parts[0] || curLesson, hanzi: parts[1], pinyin: parts[2] || "", meaning: parts[3] || "" });
+        else if (parts.length >= 3 && CJK_RE.test(parts[0])) phrases.push({ category: curLesson, hanzi: parts[0], pinyin: parts[1] || "", meaning: parts[2] || "" });
         return;
       }
       const em = line.match(EXT_RE);
       if (em) { words.push(...parseExtended(em[1], curLesson)); return; }
-      const clean = line.replace(/^(?:\d+[\.\)]\s*|[-•*+]\s+)/, "").trim();
-      if (!CJK_RE.test(clean)) return;
-      const pm = clean.match(/^([\u4e00-\u9fff\s/·,]+?)\s*[（(]([^）)]+)[）)]\s*[-–—:=|]\s*(.+)$/);
-      if (pm) {
+      if (!CJK_RE.test(cleanBullet)) return;
+      const pm = cleanBullet.match(/^([\u4e00-\u9fff\s/·,]+?)\s*[（(]([^）)]+)[）)]\s*[-–—:=|]\s*(.+)$/);
+      if (pm && !isProseNotWordJS(pm[1])) {
         words.push({ hanzi: pm[1].trim(), pinyin: pm[2].trim(), pos: "", meaning: pm[3].trim(), lesson: curLesson, is_extended: false });
         return;
       }
       let parts = [];
       for (const sep of ["\t", "|", ";"]) {
-        if (clean.includes(sep)) { parts = clean.split(sep).map((p) => p.trim()); break; }
+        if (cleanBullet.includes(sep)) { parts = cleanBullet.split(sep).map((p) => p.trim()); break; }
       }
-      if (!parts.length) parts = clean.split(/\s+(?:[-–—]|:)\s+/).map((p) => p.trim()).filter(Boolean);
-      if (parts.length < 2 && clean.includes(",") && CJK_RE.test(clean.split(",")[0])) parts = clean.split(",").map((p) => p.trim());
-      if (parts.length >= 4 && CJK_RE.test(parts[0])) {
+      if (!parts.length) parts = cleanBullet.split(/\s+(?:[-–—]|:)\s+/).map((p) => p.trim()).filter(Boolean);
+      if (parts.length < 2 && cleanBullet.includes(",") && CJK_RE.test(cleanBullet.split(",")[0])) parts = cleanBullet.split(",").map((p) => p.trim());
+      if (parts.length >= 4 && CJK_RE.test(parts[0]) && !isProseNotWordJS(parts[0])) {
         words.push({ hanzi: parts[0], pinyin: parts[1], pos: parts[2], meaning: parts[3], lesson: curLesson, notes: parts[4] || "", is_extended: false });
-      } else if (parts.length === 3 && CJK_RE.test(parts[0])) {
+      } else if (parts.length === 3 && CJK_RE.test(parts[0]) && !isProseNotWordJS(parts[0])) {
         words.push({ hanzi: parts[0], pinyin: parts[1], pos: "", meaning: parts[2], lesson: curLesson, is_extended: false });
-      } else if (parts.length === 2 && CJK_RE.test(parts[0]) && parts[1]) {
+      } else if (parts.length === 2 && CJK_RE.test(parts[0]) && parts[1] && !isProseNotWordJS(parts[0])) {
         words.push({ hanzi: parts[0], pinyin: "", pos: "", meaning: parts[1], lesson: curLesson, is_extended: false });
-      } else if (clean.includes("(") || clean.includes("（")) {
-        words.push(...parseExtended(clean, curLesson));
+      } else if (cleanBullet.includes("(") || cleanBullet.includes("（")) {
+        words.push(...parseExtended(cleanBullet, curLesson).filter((w) => !isProseNotWordJS(w.hanzi)));
       }
     });
     flushMd();
-    return words;
+    return { words, phrases, grammar };
+  }
+
+  function parseFreeText(text, defaultLesson) {
+    return parseFreeTextStructured(text, defaultLesson).words;
   }
 
   // ── Smart Client-Side Chinese POS & Phrase Auto-Classifier ──
@@ -2094,21 +2216,46 @@ kbd {
     return { words: enriched, phrases, pos_summary };
   }
 
-  // Upgrade any legacy abbreviated/blank POS labels AFTER classifier constants are initialized (avoids TDZ!)
-  (function upgradeLegacyPOS() {
-    let fixedPos = 0;
+  // Upgrade any legacy abbreviated/blank POS labels AND clean out any grammar/question prose that accidentally leaked into DB.words!
+  (function upgradeAndSanitizeDB() {
+    let changed = false;
     const existingPh = new Set(DB.phrases.map((p) => p.hanzi));
+    const existingGr = new Set(DB.grammar.map((g) => g.title));
+    const keptWords = [];
     DB.words.forEach((w) => {
+      if (isProseNotWordJS(w.hanzi)) {
+        // Move leaked question/grammar row into DB.grammar cleanly
+        const title = String(w.hanzi || "").slice(0, 140);
+        const content = [w.pinyin, w.meaning].filter(Boolean).join(" | ");
+        const item_type = /^câu hỏi/i.test(title) ? "pattern" : "grammar";
+        if (title && content && !existingGr.has(title)) {
+          DB.grammar.push({ id: DB.grammar.length + 1, item_type, title, pattern: "", content });
+          existingGr.add(title);
+        }
+        changed = true;
+        return;
+      }
+      // Clean merged "A / B" duplicate rows from old extended parser when individual words already exist
+      if (w.hanzi.includes(" / ") && w.is_extended && w.lesson === "Bài 9") {
+        changed = true;
+        return;
+      }
       if (!w.pos || w.pos === "mở rộng" || w.pos === "dt / đt" || w.pos === "giới/đt") {
         const np = classifyEntryJS(w.hanzi, w.meaning, w.pos, w.pinyin);
-        if (np !== w.pos) { w.pos = np; fixedPos++; }
+        if (np !== w.pos) { w.pos = np; changed = true; }
         if (isPhrasePosJS(np) && !existingPh.has(w.hanzi)) {
           DB.phrases.push({ id: DB.phrases.length + 1, category: phraseCatJS(np), hanzi: w.hanzi, pinyin: w.pinyin || "", meaning: w.meaning });
           existingPh.add(w.hanzi);
+          changed = true;
         }
       }
+      keptWords.push(w);
     });
-    if (fixedPos > 0) saveStore(DB);
+    if (keptWords.length !== DB.words.length) {
+      DB.words = keptWords;
+      changed = true;
+    }
+    if (changed) saveStore(DB);
   })();
 
   function annotateDuplicates(words, dedupMode) {
@@ -2134,28 +2281,32 @@ kbd {
     const ext = "." + (file.name.split(".").pop() || "").toLowerCase();
     const stem = file.name.replace(/\.[^.]+$/, "");
     const fallbackLesson = defaultLesson || `Từ mới: ${stem}`;
-    let words = [];
+    let words = [], extraPhrases = [], grammar = [];
 
     if (ext === ".json") {
       const data = JSON.parse(await file.text());
       const arr = Array.isArray(data) ? data : (data.vocab || data.words || []);
-      words = arr.filter((x) => x && x.hanzi && x.meaning).map((x) => ({ ...x, lesson: x.lesson || fallbackLesson }));
+      words = arr.filter((x) => x && x.hanzi && x.meaning && !isProseNotWordJS(x.hanzi)).map((x) => ({ ...x, lesson: x.lesson || fallbackLesson }));
+      extraPhrases = Array.isArray(data.phrases) ? data.phrases : [];
+      grammar = [...(data.question_patterns || []).map((q) => ({ item_type: "pattern", title: q.title, pattern: q.pattern || "", content: q.examples || q.content || "" })), ...(data.grammar_notes || []).map((g) => ({ item_type: "grammar", title: g.title, pattern: "", content: g.content || "" }))];
     } else if (ext === ".csv" || ext === ".tsv") {
-      words = rowsToWords(parseCsvRows(await file.text()), fallbackLesson);
+      words = rowsToWords(parseCsvRows(await file.text()), fallbackLesson).filter((w) => !isProseNotWordJS(w.hanzi));
     } else if (ext === ".txt" || ext === ".md") {
-      words = parseFreeText(await file.text(), fallbackLesson);
+      const st = parseFreeTextStructured(await file.text(), fallbackLesson);
+      words = st.words; extraPhrases = st.phrases; grammar = st.grammar;
     } else if (ext === ".xlsx" || ext === ".xls" || ext === ".xlsm") {
       await loadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
       const wb = window.XLSX.read(await file.arrayBuffer(), { type: "array" });
       wb.SheetNames.forEach((sn) => {
         const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: "" });
         const ln = defaultLesson || (wb.SheetNames.length > 1 || !/^sheet\d*$/i.test(sn) ? sn : fallbackLesson);
-        words.push(...rowsToWords(rows, ln));
+        words.push(...rowsToWords(rows, ln).filter((w) => !isProseNotWordJS(w.hanzi)));
       });
     } else if (ext === ".docx") {
       await loadScript("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js");
       const result = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-      words = parseFreeText(result.value || "", fallbackLesson);
+      const st = parseFreeTextStructured(result.value || "", fallbackLesson);
+      words = st.words; extraPhrases = st.phrases; grammar = st.grammar;
     } else if (ext === ".pdf") {
       await loadScript("https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js");
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
@@ -2176,11 +2327,14 @@ kbd {
         });
         fullText += "\n";
       }
-      words = parseFreeText(fullText, fallbackLesson);
+      const st = parseFreeTextStructured(fullText, fallbackLesson);
+      words = st.words; extraPhrases = st.phrases; grammar = st.grammar;
     } else {
       throw new Error(`Chưa hỗ trợ định dạng '${ext}'. Hãy dùng PDF, Excel (.xlsx), Word (.docx), CSV, TXT, MD hoặc JSON.`);
     }
-    return { filename: file.name, file_hash: `${file.name}-${file.size}`, ...annotateDuplicates(words, dedupMode) };
+    const ann = annotateDuplicates(words, dedupMode);
+    const mergedPhrases = [...extraPhrases, ...ann.phrases.filter((p) => !extraPhrases.some((e) => e.hanzi === p.hanzi))];
+    return { filename: file.name, file_hash: `${file.name}-${file.size}`, ...ann, phrases: mergedPhrases, grammar };
   }
 
   window.exportStandaloneHTML = function (includeProgress = false) {
@@ -2378,7 +2532,10 @@ kbd {
     }
     if (path === "/api/import/preview-text" && method === "POST") {
       const body = JSON.parse(options.body || "{}");
-      return { filename: "Văn bản dán trực tiếp", file_hash: "", ...annotateDuplicates(parseFreeText(body.text || "", body.default_lesson || "Từ mới tự dán"), body.dedup_mode || "hanzi_and_meaning") };
+      const st = parseFreeTextStructured(body.text || "", body.default_lesson || "Từ mới tự dán");
+      const ann = annotateDuplicates(st.words, body.dedup_mode || "hanzi_and_meaning");
+      const mergedPh = [...st.phrases, ...ann.phrases.filter((p) => !st.phrases.some((e) => e.hanzi === p.hanzi))];
+      return { filename: "Văn bản dán trực tiếp", file_hash: "", ...ann, phrases: mergedPh, grammar: st.grammar };
     }
     if (path === "/api/import/commit" && method === "POST") {
       const body = JSON.parse(options.body || "{}");
@@ -2386,11 +2543,12 @@ kbd {
       const existingHz = new Set(DB.words.map((w) => w.hanzi));
       const existingPairs = new Set(DB.words.map((w) => `${w.hanzi}|${w.meaning_plain}`));
       const existingPh = new Set(DB.phrases.map((p) => p.hanzi));
-      let added = 0, skipped = 0, addedPh = 0;
+      const existingGr = new Set(DB.grammar.map((g) => g.title));
+      let added = 0, skipped = 0, addedPh = 0, addedGr = 0;
       const lessonsTouched = new Set();
       (body.words || []).forEach((w) => {
         const hz = String(w.hanzi || "").trim(), mg = String(w.meaning || "").trim();
-        if (!hz || !mg) { skipped++; return; }
+        if (!hz || !mg || isProseNotWordJS(hz)) { skipped++; return; }
         const pair = `${hz}|${stripPlain(mg)}`;
         if (dedupMode === "hanzi" && existingHz.has(hz)) { skipped++; return; }
         if (dedupMode === "hanzi_and_meaning" && existingPairs.has(pair)) { skipped++; return; }
@@ -2408,9 +2566,15 @@ kbd {
           existingPh.add(p.hanzi); addedPh++;
         }
       });
+      (body.grammar || []).forEach((g) => {
+        if (g.title && g.content && !existingGr.has(g.title)) {
+          DB.grammar.push({ id: DB.grammar.length + 1, item_type: g.item_type === "pattern" ? "pattern" : "grammar", title: g.title, pattern: g.pattern || "", content: g.content });
+          existingGr.add(g.title); addedGr++;
+        }
+      });
       DB.imports.unshift({ filename: body.filename || "import", added_words: added, skipped_words: skipped, added_phrases: addedPh, lesson_label: [...lessonsTouched].slice(0, 3).join(", "), imported_at: today });
       saveStore(DB);
-      return { added_words: added, skipped_words: skipped, added_phrases: addedPh };
+      return { added_words: added, skipped_words: skipped, added_phrases: addedPh, added_grammar: addedGr };
     }
 
     throw new Error("Không hỗ trợ endpoint: " + path);
@@ -3222,15 +3386,18 @@ async function parseSelectedFile() {
   fd.append("use_ai", $("import-use-ai").checked ? "1" : "0");
 
   $("btn-parse-file").disabled = true;
-  $("btn-parse-file").textContent = "Đang phân tích...";
+  $("btn-parse-file").textContent = "Đang phân loại...";
   try {
     const parsed = await api("/api/import/preview", { method: "POST", body: fd });
     showPreview(parsed);
+    if ($("import-auto-commit")?.checked) {
+      await commitPreviewImport();
+    }
   } catch (err) {
     toast(err.message, "error");
   } finally {
     $("btn-parse-file").disabled = false;
-    $("btn-parse-file").textContent = "Phân tích & Xem trước";
+    $("btn-parse-file").textContent = "Phân tích & Phân loại";
   }
 }
 
@@ -3249,35 +3416,48 @@ async function parsePastedText() {
       }),
     });
     showPreview(parsed);
+    if ($("import-auto-commit")?.checked) {
+      await commitPreviewImport();
+    }
   } catch (err) {
     toast(err.message, "error");
   }
 }
 
-function showPreview(parsed) {
-  state.previewPayload = parsed;
-  $("import-preview-panel").classList.remove("hidden");
-  $("preview-summary").textContent =
-    `File "${parsed.filename}": phát hiện ${parsed.words.length} từ (${parsed.new_count} từ mới, ${parsed.dup_count} từ trùng)` +
-    (parsed.phrases?.length ? ` • tự gom ${parsed.phrases.length} cụm từ vào đúng nhóm.` : ".");
+function renderPreviewTables() {
+  const parsed = state.previewPayload;
+  if (!parsed) return;
+  const words = parsed.words || [];
+  const phrases = parsed.phrases || [];
+  const grammar = parsed.grammar || [];
 
-  // Render auto-classified POS summary pills
+  const newW = words.filter((w) => !w.is_duplicate).length;
+  const dupW = words.length - newW;
+  $("preview-summary").textContent =
+    `File "${parsed.filename}" đã tự phân loại: ${words.length} từ vựng (${newW} mới, ${dupW} trùng) • ${phrases.length} cụm từ • ${grammar.length} mẫu câu / ngữ pháp.`;
+
+  if ($("ptab-btn-words")) $("ptab-btn-words").textContent = `📚 Kho từ vựng (${words.length})`;
+  if ($("ptab-btn-phrases")) $("ptab-btn-phrases").textContent = `💬 Cụm từ thông dụng (${phrases.length})`;
+  if ($("ptab-btn-grammar")) $("ptab-btn-grammar").textContent = `📖 Mẫu câu & Ngữ pháp (${grammar.length})`;
+
   const summaryEl = $("preview-pos-summary");
   if (summaryEl) {
-    const counts = parsed.pos_summary || {};
-    if (!Object.keys(counts).length) {
-      parsed.words.forEach((w) => {
-        const p = (w.pos || "danh từ").trim();
-        counts[p] = (counts[p] || 0) + 1;
-      });
-    }
-    summaryEl.innerHTML = Object.entries(counts)
+    const counts = {};
+    words.forEach((w) => {
+      const p = (w.pos || "danh từ").trim();
+      counts[p] = (counts[p] || 0) + 1;
+    });
+    const extraBadges = [];
+    if (phrases.length) extraBadges.push(`<span class="pill pill-gold">→ Cụm từ: ${phrases.length}</span>`);
+    if (grammar.length) extraBadges.push(`<span class="pill pill-crimson">→ Mẫu câu & Ngữ pháp: ${grammar.length}</span>`);
+    summaryEl.innerHTML = extraBadges.join("") + Object.entries(counts)
       .sort((a, b) => b[1] - a[1])
       .map(([k, v]) => `<span class="pill ${k.startsWith("cụm") ? "pill-gold" : "pill-blue"}">${escapeHtml(k)}: ${v}</span>`)
       .join("");
   }
 
-  $("preview-tbody").innerHTML = parsed.words.map((w, i) => {
+  // Tab 1: Words
+  $("preview-tbody").innerHTML = words.map((w, i) => {
     const curPos = (w.pos || "danh từ").trim();
     const opts = POS_CATEGORIES.includes(curPos) ? POS_CATEGORIES : [curPos, ...POS_CATEGORIES];
     const selectHtml = `<select class="pos-select-inline preview-pos" data-idx="${i}">` +
@@ -3292,17 +3472,97 @@ function showPreview(parsed) {
         <td>${escapeHtml(w.meaning)}</td>
         <td class="small">${escapeHtml(w.lesson)}</td>
         <td>${w.is_duplicate ? '<span class="pill">Đã có</span>' : '<span class="pill pill-jade">Mới</span>'}</td>
+        <td><button type="button" class="btn-ghost btn-sm move-to-phrase" data-idx="${i}" title="Chuyển sang mục Cụm từ">→ Cụm từ</button></td>
       </tr>
     `;
-  }).join("");
+  }).join("") || `<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">Không có từ đơn nào.</td></tr>`;
+
   document.querySelectorAll(".preview-pos").forEach((sel) => {
     sel.addEventListener("change", () => {
       const idx = parseInt(sel.dataset.idx, 10);
-      if (state.previewPayload && state.previewPayload.words[idx]) {
-        state.previewPayload.words[idx].pos = sel.value;
+      if (words[idx]) words[idx].pos = sel.value;
+    });
+  });
+  document.querySelectorAll(".move-to-phrase").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = parseInt(btn.dataset.idx, 10);
+      const [item] = words.splice(idx, 1);
+      if (item) {
+        phrases.push({ category: item.lesson || "Cụm từ bổ sung", hanzi: item.hanzi, pinyin: item.pinyin || "", meaning: item.meaning });
+        parsed.words = words; parsed.phrases = phrases;
+        renderPreviewTables();
       }
     });
   });
+
+  // Tab 2: Phrases
+  if ($("preview-ph-tbody")) {
+    $("preview-ph-tbody").innerHTML = phrases.map((p, i) => `
+      <tr>
+        <td><input type="checkbox" class="preview-ph-chk" data-idx="${i}" checked /></td>
+        <td class="word-hanzi">${escapeHtml(p.hanzi)}</td>
+        <td>${escapeHtml(p.pinyin || "")}</td>
+        <td><input type="text" class="pos-select-inline preview-ph-cat" data-idx="${i}" value="${escapeHtml(p.category || "Cụm từ bổ sung")}" style="width:155px" /></td>
+        <td>${escapeHtml(p.meaning)}</td>
+        <td><button type="button" class="btn-ghost btn-sm move-to-word" data-idx="${i}" title="Chuyển sang Kho từ vựng">→ Từ vựng</button></td>
+      </tr>
+    `).join("") || `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">Không có cụm từ nào được phát hiện.</td></tr>`;
+    document.querySelectorAll(".preview-ph-cat").forEach((inp) => {
+      inp.addEventListener("change", () => {
+        const idx = parseInt(inp.dataset.idx, 10);
+        if (phrases[idx]) phrases[idx].category = inp.value.trim() || "Cụm từ bổ sung";
+      });
+    });
+    document.querySelectorAll(".move-to-word").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.idx, 10);
+        const [item] = phrases.splice(idx, 1);
+        if (item) {
+          words.push({ hanzi: item.hanzi, pinyin: item.pinyin || "", pos: "cụm từ", meaning: item.meaning, lesson: item.category || "Từ mới", is_duplicate: false });
+          parsed.words = words; parsed.phrases = phrases;
+          renderPreviewTables();
+        }
+      });
+    });
+  }
+
+  // Tab 3: Patterns & Grammar
+  if ($("preview-gr-tbody")) {
+    $("preview-gr-tbody").innerHTML = grammar.map((g, i) => `
+      <tr>
+        <td><input type="checkbox" class="preview-gr-chk" data-idx="${i}" checked /></td>
+        <td>
+          <select class="pos-select-inline preview-gr-type" data-idx="${i}">
+            <option value="pattern" ${g.item_type === "pattern" ? "selected" : ""}>Mẫu câu hỏi</option>
+            <option value="grammar" ${g.item_type !== "pattern" ? "selected" : ""}>Ngữ pháp / Từ phụ</option>
+          </select>
+        </td>
+        <td><strong>${escapeHtml(g.title)}</strong></td>
+        <td class="small">${escapeHtml(g.content)}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px">Không có mẫu câu hỏi hoặc ngữ pháp nào trong file này.</td></tr>`;
+    document.querySelectorAll(".preview-gr-type").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        const idx = parseInt(sel.dataset.idx, 10);
+        if (grammar[idx]) grammar[idx].item_type = sel.value;
+      });
+    });
+  }
+}
+
+function showPreview(parsed) {
+  state.previewPayload = {
+    ...parsed,
+    words: (parsed.words || []).slice(),
+    phrases: (parsed.phrases || []).slice(),
+    grammar: (parsed.grammar || []).slice(),
+  };
+  $("import-preview-panel").classList.remove("hidden");
+  renderPreviewTables();
+  // Activate first non-empty destination tab
+  const firstTab = state.previewPayload.words.length ? "words" : state.previewPayload.phrases.length ? "phrases" : "grammar";
+  document.querySelectorAll("[data-ptab]").forEach((b) => b.classList.toggle("active", b.dataset.ptab === firstTab));
+  ["words", "phrases", "grammar"].forEach((t) => $(`ptab-${t}`)?.classList.toggle("active", t === firstTab));
   $("import-preview-panel").scrollIntoView({ behavior: "smooth" });
 }
 
@@ -3312,20 +3572,42 @@ async function commitPreviewImport() {
   document.querySelectorAll(".preview-chk").forEach((chk) => {
     if (chk.checked) chosenWords.push(state.previewPayload.words[parseInt(chk.dataset.idx, 10)]);
   });
+  const chosenPhrases = [];
+  const phChks = document.querySelectorAll(".preview-ph-chk");
+  if (phChks.length) {
+    phChks.forEach((chk) => {
+      if (chk.checked) chosenPhrases.push(state.previewPayload.phrases[parseInt(chk.dataset.idx, 10)]);
+    });
+  } else {
+    chosenPhrases.push(...(state.previewPayload.phrases || []));
+  }
+  const chosenGrammar = [];
+  const grChks = document.querySelectorAll(".preview-gr-chk");
+  if (grChks.length) {
+    grChks.forEach((chk) => {
+      if (chk.checked) chosenGrammar.push(state.previewPayload.grammar[parseInt(chk.dataset.idx, 10)]);
+    });
+  } else {
+    chosenGrammar.push(...(state.previewPayload.grammar || []));
+  }
   try {
     const res = await api("/api/import/commit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         words: chosenWords,
-        phrases: state.previewPayload.phrases || [],
+        phrases: chosenPhrases,
+        grammar: chosenGrammar,
         filename: state.previewPayload.filename,
         file_hash: state.previewPayload.file_hash,
         dedup_mode: $("import-dedup-mode").value,
         default_lesson: $("import-lesson-name").value.trim(),
       }),
     });
-    toast(`✅ Đã thêm ${res.added_words} từ mới & ${res.added_phrases} cụm từ!`, "success");
+    toast(
+      `✅ Đã phân loại & lưu: ${res.added_words} từ → Kho từ vựng | ${res.added_phrases || 0} cụm → Cụm từ | ${res.added_grammar || 0} mục → Ngữ pháp!`,
+      "success"
+    );
     $("import-preview-panel").classList.add("hidden");
     $("paste-input").value = "";
     state.previewPayload = null;
@@ -3572,6 +3854,20 @@ function wireEvents() {
   $("preview-check-all").addEventListener("change", (e) => {
     document.querySelectorAll(".preview-chk").forEach((c) => { c.checked = e.target.checked; });
   });
+  $("preview-ph-check-all")?.addEventListener("change", (e) => {
+    document.querySelectorAll(".preview-ph-chk").forEach((c) => { c.checked = e.target.checked; });
+  });
+  $("preview-gr-check-all")?.addEventListener("change", (e) => {
+    document.querySelectorAll(".preview-gr-chk").forEach((c) => { c.checked = e.target.checked; });
+  });
+  document.querySelectorAll("[data-ptab]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-ptab]").forEach((x) => x.classList.remove("active"));
+      ["words", "phrases", "grammar"].forEach((t) => $(`ptab-${t}`)?.classList.remove("active"));
+      btn.classList.add("active");
+      $(`ptab-${btn.dataset.ptab}`)?.classList.add("active");
+    })
+  );
   const checkUpdate = async () => {
     if (typeof window.__CHECK_APP_UPDATE__ === "function") {
       await window.__CHECK_APP_UPDATE__(true);
@@ -3752,14 +4048,26 @@ async function callGeminiJSON(prompt) {
 
 // ── AI Reflex Practice ───────────────────────────────────────────────────────
 const OFFLINE_REFLEX_TEMPLATES = [
-  { zh: "你好！你叫什么名字？", py: "Nǐ hǎo! Nǐ jiào shénme míngzi?", vi: "Xin chào! Bạn tên là gì?", expect: ["叫", "我是", "名字", "我叫"], sample: "你好！我叫小明。", samplePy: "Nǐ hǎo! Wǒ jiào Xiǎomíng.", sampleVi: "Xin chào! Tôi tên là Tiểu Minh." },
-  { zh: "你今天忙吗？", py: "Nǐ jīntiān máng ma?", vi: "Hôm nay bạn có bận không?", expect: ["忙", "不忙", "不太忙", "很忙", "还好"], shortOk: ["忙"], sample: "我今天不太忙。", samplePy: "Wǒ jīntiān bú tài máng.", sampleVi: "Hôm nay tôi không bận lắm." },
-  { zh: "你家有几口人？", py: "Nǐ jiā yǒu jǐ kǒu rén?", vi: "Nhà bạn có mấy người?", expect: ["一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "口", "人"], sample: "我家有四口人。", samplePy: "Wǒ jiā yǒu sì kǒu rén.", sampleVi: "Nhà tôi có 4 người." },
-  { zh: "你喜欢吃什么菜？", py: "Nǐ xǐhuan chī shénme cài?", vi: "Bạn thích ăn món gì?", expect: ["喜欢", "吃", "菜", "饭", "面", "饺子", "包子", "肉", "鱼", "越南", "中国", "不"], sample: "我喜欢吃中国菜。", samplePy: "Wǒ xǐhuan chī Zhōngguó cài.", sampleVi: "Tôi thích ăn món Trung Quốc." },
-  { zh: "现在几点了？", py: "Xiànzài jǐ diǎn le?", vi: "Bây giờ là mấy giờ rồi?", expect: ["点", "半", "分", "一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "现在晚上八点半。", samplePy: "Xiànzài wǎnshang bā diǎn bàn.", sampleVi: "Bây giờ là 8 giờ rưỡi tối." },
-  { zh: "你明天想去哪儿？", py: "Nǐ míngtiān xiǎng qù nǎr?", vi: "Ngày mai bạn muốn đi đâu?", expect: ["去", "在", "家", "学校", "医院", "超市", "书店", "饭店", "公司", "电影院", "公园", "不想"], sample: "我明天想去超市买东西。", samplePy: "Wǒ míngtiān xiǎng qù chāoshì mǎi dōngxi.", sampleVi: "Ngày mai tôi muốn đi siêu thị mua đồ." },
-  { zh: "你会做饭吗？", py: "Nǐ huì zuòfàn ma?", vi: "Bạn biết nấu cơm không?", expect: ["会", "不会", "一点", "做饭", "做"], shortOk: ["会"], sample: "我会做一点儿中国菜。", samplePy: "Wǒ huì zuò yìdiǎnr Zhōngguó cài.", sampleVi: "Tôi biết nấu một chút món Trung Quốc." },
-  { zh: "你在哪儿工作？", py: "Nǐ zài nǎr gōngzuò?", vi: "Bạn làm việc ở đâu?", expect: ["在", "工作", "医院", "学校", "公司", "店", "书店", "家", "银行", "饭店", "不"], sample: "我在医院工作。", samplePy: "Wǒ zài yīyuàn gōngzuò.", sampleVi: "Tôi làm việc ở bệnh viện." },
+  { zh: "你好！你叫什么名字？", py: "Nǐ hǎo! Nǐ jiào shénme míngzi?", vi: "Xin chào! Bạn tên là gì?", askType: "tên của bạn", patternHint: "我叫 + [tên của bạn]。", expect: ["叫", "我是", "名字", "我叫"], sample: "你好！我叫小明。", samplePy: "Nǐ hǎo! Wǒ jiào Xiǎomíng.", sampleVi: "Xin chào! Tôi tên là Tiểu Minh." },
+  { zh: "你今天忙吗？", py: "Nǐ jīntiān máng ma?", vi: "Hôm nay bạn có bận không?", askType: "hôm nay bạn có bận không", patternHint: "我今天很忙 / 我今天不太忙 / 我不忙。", expect: ["忙", "不忙", "不太忙", "很忙", "还好"], shortOk: ["忙"], sample: "我今天不太忙。", samplePy: "Wǒ jīntiān bú tài máng.", sampleVi: "Hôm nay tôi không bận lắm." },
+  { zh: "你家有几口人？", py: "Nǐ jiā yǒu jǐ kǒu rén?", vi: "Nhà bạn có mấy người?", askType: "số thành viên trong gia đình", patternHint: "我家有 + [số lượng] + 口人。", expect: ["一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "口", "人"], sample: "我家有四口人。", samplePy: "Wǒ jiā yǒu sì kǒu rén.", sampleVi: "Nhà tôi có 4 người." },
+  { zh: "你喜欢吃什么菜？", py: "Nǐ xǐhuan chī shénme cài?", vi: "Bạn thích ăn món gì?", askType: "món ăn bạn thích", patternHint: "我喜欢吃 + [tên món ăn]。", expect: ["喜欢", "吃", "菜", "饭", "面", "饺子", "包子", "肉", "鱼", "越南", "中国", "不"], sample: "我喜欢吃中国菜。", samplePy: "Wǒ xǐhuan chī Zhōngguó cài.", sampleVi: "Tôi thích ăn món Trung Quốc." },
+  { zh: "现在几点了？", py: "Xiànzài jǐ diǎn le?", vi: "Bây giờ là mấy giờ rồi?", askType: "mấy giờ hiện tại", patternHint: "现在 + [giờ] + 点 (+ [phút] + 分 / 半)。", expect: ["点", "半", "分", "一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "现在晚上八点半。", samplePy: "Xiànzài wǎnshang bā diǎn bàn.", sampleVi: "Bây giờ là 8 giờ rưỡi tối." },
+  { zh: "你明天想去哪儿？", py: "Nǐ míngtiān xiǎng qù nǎr?", vi: "Ngày mai bạn muốn đi đâu?", askType: "địa điểm bạn muốn đi ngày mai", patternHint: "我明天想去 + [địa điểm]。", expect: ["去", "在", "家", "学校", "医院", "超市", "书店", "饭店", "公司", "电影院", "公园", "不想"], sample: "我明天想去超市买东西。", samplePy: "Wǒ míngtiān xiǎng qù chāoshì mǎi dōngxi.", sampleVi: "Ngày mai tôi muốn đi siêu thị mua đồ." },
+  { zh: "你会做饭吗？", py: "Nǐ huì zuòfàn ma?", vi: "Bạn biết nấu cơm không?", askType: "bạn có biết nấu cơm không", patternHint: "我会做饭 / 我不会做饭。", expect: ["会", "不会", "一点", "做饭", "做"], shortOk: ["会"], sample: "我会做一点儿中国菜。", samplePy: "Wǒ huì zuò yìdiǎnr Zhōngguó cài.", sampleVi: "Tôi biết nấu một chút món Trung Quốc." },
+  { zh: "你在哪儿工作？", py: "Nǐ zài nǎr gōngzuò?", vi: "Bạn làm việc ở đâu?", askType: "nơi làm việc của bạn", patternHint: "我在 + [nơi làm việc] + 工作。", expect: ["在", "工作", "医院", "学校", "公司", "店", "书店", "家", "银行", "饭店", "不"], sample: "我在医院工作。", samplePy: "Wǒ zài yīyuàn gōngzuò.", sampleVi: "Tôi làm việc ở bệnh viện." },
+];
+
+const COMMON_REPLY_CONTEXT = [
+  { match: ["很好", "我很好", "还不错", "不错", "挺好的"], desc: "câu trả lời hỏi thăm sức khỏe / tình trạng (dùng cho '你好吗？')" },
+  { match: ["谢谢", "谢谢你", "多谢"], desc: "lời cảm ơn" },
+  { match: ["不客气", "不用谢", "没关系", "没事"], desc: "lời đáp lại khi ai đó cảm ơn hoặc xin lỗi" },
+  { match: ["对不起", "不好意思"], desc: "lời xin lỗi" },
+  { match: ["再见", "拜拜", "明天见"], desc: "lời chào tạm biệt" },
+  { match: ["你好", "您好", "早上好", "晚上好"], desc: "mới chỉ chào lại chứ chưa trả lời câu hỏi" },
+  { match: ["忙", "不忙", "很忙", "不太忙"], desc: "câu trả lời về mức độ bận rộn (dùng cho '你忙吗？')" },
+  { match: ["好吃", "很好吃", "非常好吃"], desc: "câu khen món ăn ngon" },
+  { match: ["高兴", "很高兴", "认识你很高兴"], desc: "câu bày tỏ vui mừng khi làm quen" },
 ];
 
 async function initAIReflexView() {
@@ -3837,21 +4145,41 @@ function pickOfflineReflex(mode, picked) {
   return shuffle(OFFLINE_REFLEX_TEMPLATES)[0];
 }
 
+function describeSpokenAnswer(ans) {
+  const clean = ans.replace(/[，。！？、,.!?；;：:“”"'()（）\s]/g, "");
+  const auto = autoLookupPinyinMeaning(clean);
+  const label = auto.meaning ? `${auto.pinyin ? `${auto.pinyin} — ` : ""}${auto.meaning}` : (auto.pinyin || "");
+  return { clean, label };
+}
+
+function findMismatchHint(cjk) {
+  for (const item of COMMON_REPLY_CONTEXT) {
+    if (item.match.some((m) => cjk === m || (m.length >= 2 && cjk.includes(m)))) {
+      return item.desc;
+    }
+  }
+  return "";
+}
+
 function gradeOfflineReflex(cur, ans, targetWords, mode) {
   const cjk = ans.replace(/[^\u4e00-\u9fff0-9]/g, "");
   const qCjk = (cur.zh || "").replace(/[^\u4e00-\u9fff0-9]/g, "");
+  const spoken = describeSpokenAnswer(ans);
+  const spokenStr = spoken.label ? `"${ans}" (${spoken.label})` : `"${ans}"`;
   const baseSample = {
     better_zh: cur.sample || cur.zh,
     better_py: cur.samplePy || cur.py || "",
     better_vi: cur.sampleVi || cur.vi || "",
+    spoken_pinyin: spoken.label,
   };
 
   // 1. No Chinese characters at all
   if (!/[\u4e00-\u9fff]/.test(ans)) {
     return {
       score: 0,
-      feedback: "Bạn chưa trả lời bằng tiếng Trung. Hãy bấm mic và nói một câu tiếng Trung hoàn chỉnh.",
-      mistakes: "Không có chữ Hán trong câu trả lời.",
+      verdict: "❌ Chưa trả lời bằng tiếng Trung",
+      feedback: "Bạn chưa nói/gõ chữ Hán nào. Hãy bấm mic và trả lời bằng tiếng Trung nhé.",
+      mistakes: "Không phát hiện tiếng Trung trong câu trả lời.",
       ...baseSample,
     };
   }
@@ -3860,96 +4188,112 @@ function gradeOfflineReflex(cur, ans, targetWords, mode) {
   if (qCjk && cjk === qCjk && mode !== "sentence") {
     return {
       score: 15,
-      feedback: "Bạn đang đọc lặp lại câu hỏi chứ chưa trả lời câu hỏi!",
-      mistakes: "Cần trả lời nội dung câu hỏi thay vì nhắc lại.",
+      verdict: "❌ Lặp lại câu hỏi — chưa trả lời",
+      feedback: `Bạn vừa đọc lặp lại câu hỏi "${cur.zh}" (${cur.vi}) chứ chưa đưa ra câu trả lời. ${cur.patternHint ? `Hãy dùng mẫu: ${cur.patternHint}` : ""}`,
+      mistakes: "Lặp lại câu hỏi thay vì trả lời.",
       ...baseSample,
     };
   }
 
-  // 3. Sentence-making mode requires target word + real sentence length
+  // 3. Sentence-making mode
   if (mode === "sentence") {
     const used = targetWords.filter((w) => ans.includes(w.hanzi.split("/")[0]));
-    if (cjk.length < 4) {
+    if (!used.length) {
       return {
-        score: 15,
-        feedback: `Câu "${ans}" quá ngắn (chỉ có ${cjk.length} chữ). Để đặt câu hoàn chỉnh, hãy nói ít nhất 4 chữ trở lên!`,
-        mistakes: "Chưa thành một câu hoàn chỉnh (thiếu chủ ngữ/vị ngữ).",
+        score: 25,
+        verdict: "❌ Thiếu từ gợi ý / chưa đúng yêu cầu",
+        feedback: `Bạn đã nói ${spokenStr}, nhưng chưa sử dụng từ gợi ý (${targetWords.map((w) => w.hanzi).join(", ")}).`,
+        mistakes: "Chưa chứa từ vựng mục tiêu.",
         ...baseSample,
       };
     }
-    if (!used.length) {
+    if (cjk.length < 4) {
       return {
-        score: 30,
-        feedback: `Câu của bạn chưa dùng từ gợi ý (${targetWords.map((w) => w.hanzi).join(", ")}). Hãy thử đặt lại nhé!`,
-        mistakes: "Thiếu từ vựng mục tiêu.",
+        score: 20,
+        verdict: "❌ Chưa thành câu hoàn chỉnh",
+        feedback: `Bạn đã dùng từ "${used.map((w) => w.hanzi).join(", ")}", nhưng ${spokenStr} mới chỉ ${cjk.length} chữ — chưa đủ chủ ngữ/vị ngữ để thành 1 câu.`,
+        mistakes: "Câu quá ngắn, thiếu thành phần câu.",
         ...baseSample,
       };
     }
     return {
-      score: cjk.length >= 6 ? 82 : 70,
-      feedback: `Ổn! Bạn đã đặt câu có dùng từ gợi ý: ${used.map((w) => w.hanzi).join(", ")}. (Cài Gemini API Key để AI sửa ngữ pháp sâu hơn!)`,
+      score: cjk.length >= 6 ? 82 : 72,
+      verdict: "✅ Đạt yêu cầu đặt câu",
+      feedback: `Tốt! Bạn đã nói ${spokenStr} và dùng đúng từ gợi ý: ${used.map((w) => w.hanzi).join(", ")}. (Cài Gemini API Key để AI sửa ngữ pháp sâu hơn!)`,
       mistakes: "Đã kiểm tra cơ bản (chưa bật AI chấm ngữ pháp).",
       ...baseSample,
     };
   }
 
-  // 4. Too short (1-2 chars)
-  const lonePronouns = new Set(["你", "我", "他", "她", "它", "您", "这", "那", "好", "啊", "哦", "嗯", "的", "了", "吗", "呢", "是", "不"]);
-  const shortOk = cur.shortOk || [];
-  if (cjk.length <= 2) {
-    if (shortOk.some((k) => cjk.includes(k))) {
-      return {
-        score: 45,
-        feedback: `Bạn trả lời "${cjk}" có liên quan nhưng quá ngắn! Trong giao tiếp hãy trả lời cả câu đầy đủ như câu mẫu bên dưới.`,
-        mistakes: "Câu trả lời quá cụt (thiếu chủ ngữ / ngữ cảnh).",
-        ...baseSample,
-      };
-    }
-    if (cjk.length === 1 || lonePronouns.has(cjk)) {
-      return {
-        score: 10,
-        feedback: `Câu trả lời "${ans}" CHƯA ĐẠT — chỉ có ${cjk.length} chữ (${cjk}), chưa trả lời được câu hỏi "${cur.zh}".`,
-        mistakes: "Trả lời quá ngắn / thiếu hoàn toàn nội dung câu trả lời.",
-        ...baseSample,
-      };
-    }
-    return {
-      score: 25,
-      feedback: `Câu trả lời "${ans}" quá ngắn (chỉ ${cjk.length} chữ) nên chưa đủ ý cho câu hỏi "${cur.zh}".`,
-      mistakes: "Thiếu chủ ngữ hoặc ý trả lời chính.",
-      ...baseSample,
-    };
-  }
-
-  // 5. Relevance check using expected keywords for known templates
+  // 4. CHECK MEANING / RELEVANCE FIRST (even for 1-2 char answers like "很好"!)
   const expect = cur.expect || [];
+  const shortOk = cur.shortOk || [];
+  const mismatch = findMismatchHint(cjk);
+
   if (expect.length) {
     const matched = expect.filter((kw) => ans.includes(kw));
     if (!matched.length) {
+      const whyWrong = mismatch
+        ? `Đây là ${mismatch}, KHÔNG phù hợp để trả lời câu hỏi về ${cur.askType || cur.vi}!`
+        : `Nội dung này không khớp với câu hỏi về ${cur.askType || cur.vi}.`;
       return {
-        score: 25,
-        feedback: `Câu "${ans}" có vẻ lạc đề, chưa trả lời đúng trọng tâm câu hỏi "${cur.vi}". Hãy xem câu mẫu bên dưới!`,
-        mistakes: "Không khớp từ khóa / nội dung câu hỏi.",
+        score: 15,
+        verdict: "❌ Trả lời sai ý / lạc đề!",
+        feedback: `Câu hỏi đang hỏi: "${cur.vi}" (${cur.zh}). Bạn lại trả lời ${spokenStr}. ${whyWrong} ${cur.patternHint ? `Bạn nên trả lời theo mẫu: ${cur.patternHint}` : ""}`,
+        mistakes: `Sai trọng tâm câu hỏi (đáng lẽ trả lời ${cur.askType || "đúng nội dung câu hỏi"}, nhưng bạn lại nói ${mismatch || "nội dung khác"}).`,
         ...baseSample,
       };
     }
-    const sc = cjk.length >= 5 ? 85 : cjk.length >= 4 ? 75 : 62;
+
+    // Matched meaning! Now evaluate completeness / length.
+    if (cjk.length <= 2) {
+      if (shortOk.some((k) => cjk.includes(k))) {
+        return {
+          score: 50,
+          verdict: "⚠️ Đúng ý nhưng câu quá cụt",
+          feedback: `Bạn nói ${spokenStr} là ĐÚNG ý câu hỏi "${cur.vi}", nhưng trả lời cụt quá! Trong giao tiếp hãy nói đầy đủ cả câu theo mẫu: ${cur.patternHint || cur.sample}`,
+          mistakes: "Thiếu chủ ngữ / phó từ để thành câu tự nhiên.",
+          ...baseSample,
+        };
+      }
+      return {
+        score: 55,
+        verdict: "⚠️ Đúng từ khóa nhưng chưa trọn câu",
+        feedback: `Bạn có nhắc đến ý đúng (${matched.join(", ")}) qua ${spokenStr}, nhưng chưa đủ thành câu hoàn chỉnh. Nên nói: ${cur.patternHint || cur.sample}`,
+        mistakes: "Câu trả lời hơi ngắn, thiếu chủ ngữ/vị ngữ.",
+        ...baseSample,
+      };
+    }
+
+    const sc = cjk.length >= 5 ? 85 : cjk.length >= 4 ? 76 : 65;
     return {
       score: sc,
+      verdict: sc >= 75 ? "✅ Đúng trọng tâm & đủ ý!" : "⚠️ Đúng hướng nhưng hơi ngắn",
       feedback: sc >= 75
-        ? `Đúng trọng tâm câu hỏi! Bạn đã dùng đúng ý (${matched.slice(0, 3).join(", ")}). (Thêm Gemini API Key để AI sửa ngữ pháp chi tiết hơn!)`
-        : `Đúng hướng (${matched.slice(0, 2).join(", ")}) nhưng câu hơi ngắn — thử nói đầy đủ hơn như câu mẫu nhé.`,
+        ? `Rất tốt! Bạn trả lời ${spokenStr} đúng trọng tâm câu hỏi "${cur.vi}" (khớp ý: ${matched.slice(0, 3).join(", ")}). (Nhập Gemini API Key để AI sửa ngữ pháp chi tiết hơn!)`
+        : `Bạn trả lời ${spokenStr} đúng hướng câu hỏi "${cur.vi}", nhưng nên nói đầy đủ hơn theo mẫu: ${cur.patternHint || cur.sample}`,
       mistakes: sc >= 75 ? "Không thấy lỗi cơ bản." : "Câu trả lời hơi ngắn.",
       ...baseSample,
     };
   }
 
+  // Fallback for open AI-generated prompts when Gemini temporarily fails
+  if (mismatch && !cjk.includes("？")) {
+    return {
+      score: 30,
+      verdict: "⚠️ Có vẻ chưa sát câu hỏi",
+      feedback: `Bạn nói ${spokenStr} — đây thường là ${mismatch}. Hãy kiểm tra xem có khớp câu hỏi "${cur.vi}" không nhé!`,
+      mistakes: "Cần đối chiếu ý nghĩa câu trả lời với câu hỏi (bật Gemini API Key để AI chấm chính xác mọi câu).",
+      ...baseSample,
+    };
+  }
   return {
-    score: cjk.length >= 5 ? 68 : 40,
+    score: cjk.length >= 5 ? 65 : 25,
+    verdict: cjk.length >= 5 ? "⚠️ Đã ghi nhận câu trả lời (chưa bật AI chấm)" : "❌ Câu trả lời quá ngắn / thiếu ý",
     feedback: cjk.length >= 5
-      ? "Đã thu được câu tiếng Trung đủ độ dài. Hãy nhập Gemini API Key (miễn phí) để AI chấm chính xác ngữ nghĩa và ngữ pháp!"
-      : "Câu hơi ngắn. Hãy trả lời đầy đủ cả chủ ngữ + động từ + tân ngữ nhé.",
-    mistakes: "Chế độ offline không kiểm tra sâu ngữ nghĩa (nên nhập Gemini API Key).",
+      ? `Bạn đã nói ${spokenStr}. Nhập Gemini API Key (miễn phí) để AI phân tích chính xác đúng/sai ngữ nghĩa cho câu này!`
+      : `Bạn nói ${spokenStr} mới có ${cjk.length} chữ, chưa đủ ý cho câu hỏi "${cur.vi}".`,
+    mistakes: "Chế độ offline không đánh giá sâu được câu tự do (nên nhập Gemini API Key).",
     ...baseSample,
   };
 }
@@ -4002,23 +4346,25 @@ Trả về JSON:
   }
 
   const sc = Number(result.score || 0);
-  let verdict = "✅ Đạt tốt!";
+  let verdict = result.verdict || "✅ Đạt tốt!";
   if (sc < 40) {
     box.classList.add("bad");
-    verdict = "❌ Chưa đạt — hãy thử trả lời lại!";
+    if (!result.verdict) verdict = "❌ Chưa đạt — trả lời sai ý hoặc thiếu nội dung!";
   } else if (sc < 70) {
     box.classList.add("warn");
-    verdict = "⚠️ Tạm được — cần trả lời đầy đủ / đúng trọng tâm hơn";
+    if (!result.verdict) verdict = "⚠️ Tạm được — cần trả lời đầy đủ / đúng trọng tâm hơn";
   }
 
+  const spokenInfo = describeSpokenAnswer(ans);
   box.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
       <strong>${verdict} (${sc}/100)</strong>
       <button class="btn-secondary btn-sm" id="ai-speak-better-btn">🔊 Nghe câu mẫu chuẩn</button>
     </div>
+    <div class="small" style="margin-bottom:6px"><strong>Bạn đã nói:</strong> <span class="hanzi">${escapeHtml(ans)}</span>${spokenInfo.label ? ` <span class="muted">(${escapeHtml(spokenInfo.label)})</span>` : ""}</div>
     <div><strong>Nhận xét:</strong> ${escapeHtml(result.feedback)}</div>
     <div class="mt-8"><strong>Lỗi cần lưu ý:</strong> ${escapeHtml(result.mistakes || "Không có")}</div>
-    <div class="mt-8"><strong>Gợi ý nói tự nhiên hơn:</strong>
+    <div class="mt-8"><strong>Cách trả lời đúng gợi ý:</strong>
       <div class="hanzi" style="font-size:1.35rem;font-weight:700;color:var(--crimson)">${escapeHtml(result.better_zh)}</div>
       <div class="muted small">${escapeHtml(result.better_py)} — ${escapeHtml(result.better_vi)}</div>
     </div>

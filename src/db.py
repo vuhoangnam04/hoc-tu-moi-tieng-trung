@@ -599,6 +599,10 @@ def bulk_import(
         existing_phrase_set = {
             r["hanzi"].strip() for r in conn.execute("SELECT hanzi FROM phrases").fetchall()
         }
+        existing_grammar_set = {
+            (r["item_type"].strip(), r["title"].strip())
+            for r in conn.execute("SELECT item_type, title FROM grammar_items").fetchall()
+        }
 
         for w in words:
             hanzi = str(w.get("hanzi", "")).strip()
@@ -659,14 +663,16 @@ def bulk_import(
             added_phrases += 1
 
         for g in grammar:
+            g_type = str(g.get("item_type", "grammar")).strip() or "grammar"
             title = str(g.get("title", "")).strip()
             content = str(g.get("content", "")).strip()
-            if not title or not content:
+            if not title or not content or (g_type, title) in existing_grammar_set:
                 continue
             conn.execute(
                 "INSERT INTO grammar_items (item_type, title, pattern, content, source_file) VALUES (?, ?, ?, ?, ?)",
-                (g.get("item_type", "grammar"), title, g.get("pattern", "").strip(), content, filename),
+                (g_type, title, str(g.get("pattern", "")).strip(), content, filename),
             )
+            existing_grammar_set.add((g_type, title))
             added_grammar += 1
 
         lesson_label = ", ".join(lessons_touched[:3]) + ("..." if len(lessons_touched) > 3 else "")

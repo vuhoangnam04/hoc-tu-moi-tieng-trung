@@ -72,7 +72,7 @@
       <div class="sidebar-footer">
         <button class="btn-ghost btn-sm full-w" id="btn-check-update">🔄 Kiểm tra cập nhật</button>
         <button class="btn-ghost btn-sm full-w" id="btn-theme">🌙 Chế độ tối</button>
-        <div class="mini-note" id="app-version-label">Phiên bản v1.2.3 • <span class="net-status online"><span class="net-dot"></span>Online</span></div>
+        <div class="mini-note" id="app-version-label">Phiên bản v1.3.1 • <span class="net-status online"><span class="net-dot"></span>Online</span></div>
       </div>
     </aside>
 
@@ -101,7 +101,7 @@
         </div>
         <div class="topbar-actions">
           <button class="btn-ghost btn-sm" id="topbar-update-btn" title="Kiểm tra phiên bản mới">
-            <span id="topbar-version-badge">v1.2.3</span>
+            <span id="topbar-version-badge">v1.3.1</span>
           </button>
           <button class="btn-secondary btn-sm" id="quick-scan-btn" title="Quét thư mục import_folder để tự thêm file mới">
             🔄 Quét file mới
@@ -632,11 +632,17 @@
             </div>
 
             <div class="import-options-row">
-              <label class="toggle-chip" id="ai-parse-wrap">
-                <input type="checkbox" id="import-use-ai" />
-                <span>✨ Dùng Gemini AI bóc tách file lộn xộn</span>
-              </label>
-              <button class="btn-primary" id="btn-parse-file" disabled>Phân tích &amp; Xem trước</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <label class="toggle-chip" id="ai-parse-wrap">
+                  <input type="checkbox" id="import-use-ai" />
+                  <span>✨ Dùng Gemini AI bóc tách file lộn xộn</span>
+                </label>
+                <label class="toggle-chip" title="Tự động phân loại và đưa thẳng vào Kho từ vựng, Cụm từ & Ngữ pháp sau khi đọc file">
+                  <input type="checkbox" id="import-auto-commit" />
+                  <span>⚡ Tự nhập thẳng vào đúng mục</span>
+                </label>
+              </div>
+              <button class="btn-primary" id="btn-parse-file" disabled>Phân tích &amp; Phân loại</button>
             </div>
             <div class="muted small" id="ai-status-note"></div>
           </div>
@@ -667,34 +673,78 @@
           </div>
         </div>
 
-        <!-- Import Preview -->
+        <!-- Import Preview (3 Destination Buckets) -->
         <div class="panel hidden" id="import-preview-panel">
           <div class="panel-header">
             <div>
-              <h2>Xem trước kết quả bóc tách</h2>
+              <h2>Kết quả tự phân loại theo từng mục</h2>
               <p class="muted small" id="preview-summary"></p>
               <div class="pos-summary-row" id="preview-pos-summary"></div>
             </div>
             <div class="btn-row">
               <button class="btn-ghost btn-sm" id="btn-cancel-preview">Hủy</button>
-              <button class="btn-primary" id="btn-commit-import">✅ Cập nhật từ mới vào app</button>
+              <button class="btn-primary" id="btn-commit-import">✅ Phân loại &amp; lưu vào đúng các mục</button>
             </div>
           </div>
-          <div class="table-wrap preview-table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th><input type="checkbox" id="preview-check-all" checked /></th>
-                  <th>Hán tự</th>
-                  <th>Pinyin</th>
-                  <th>Loại từ</th>
-                  <th>Nghĩa tiếng Việt</th>
-                  <th>Bài học</th>
-                  <th>Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody id="preview-tbody"></tbody>
-            </table>
+
+          <div class="tab-bar" style="margin-bottom:12px">
+            <button type="button" class="tab-btn active" data-ptab="words" id="ptab-btn-words">📚 Kho từ vựng (0)</button>
+            <button type="button" class="tab-btn" data-ptab="phrases" id="ptab-btn-phrases">💬 Cụm từ thông dụng (0)</button>
+            <button type="button" class="tab-btn" data-ptab="grammar" id="ptab-btn-grammar">📖 Mẫu câu hỏi &amp; Ngữ pháp (0)</button>
+          </div>
+
+          <div class="subtab-pane active" id="ptab-words">
+            <div class="table-wrap preview-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" id="preview-check-all" checked /></th>
+                    <th>Hán tự</th>
+                    <th>Pinyin</th>
+                    <th>Loại từ</th>
+                    <th>Nghĩa tiếng Việt</th>
+                    <th>Bài học</th>
+                    <th>Trạng thái</th>
+                    <th>Chuyển</th>
+                  </tr>
+                </thead>
+                <tbody id="preview-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="subtab-pane" id="ptab-phrases">
+            <div class="table-wrap preview-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" id="preview-ph-check-all" checked /></th>
+                    <th>Cụm từ</th>
+                    <th>Pinyin</th>
+                    <th>Nhóm</th>
+                    <th>Nghĩa tiếng Việt</th>
+                    <th>Chuyển</th>
+                  </tr>
+                </thead>
+                <tbody id="preview-ph-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="subtab-pane" id="ptab-grammar">
+            <div class="table-wrap preview-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" id="preview-gr-check-all" checked /></th>
+                    <th>Mục đích đến</th>
+                    <th>Tiêu đề</th>
+                    <th>Nội dung / Ví dụ</th>
+                  </tr>
+                </thead>
+                <tbody id="preview-gr-tbody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
