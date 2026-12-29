@@ -31,6 +31,8 @@ const state = {
   aiCurrentPrompt: null,
   aiTargetWords: [],
   aiHistory: [],
+  aiUsedQuestions: [],
+  aiUsedSentenceWords: [],
   // Pronunciation Trainer
   pronTarget: "你好，我很高兴认识你！",
   pronMeta: { pinyin: "nǐ hǎo, wǒ hěn gāoxìng rènshi nǐ!", meaning: "Xin chào, tôi rất vui được làm quen với bạn!" },
@@ -1232,7 +1234,15 @@ function wireEvents() {
     toast("Đã xóa API Key.", "info");
   });
   $("ai-new-prompt-btn")?.addEventListener("click", generateAIReflexPrompt);
-  $("ai-mode")?.addEventListener("change", generateAIReflexPrompt);
+  $("ai-mode")?.addEventListener("change", () => {
+    state.aiUsedQuestions = [];
+    generateAIReflexPrompt();
+  });
+  $("ai-lesson")?.addEventListener("change", () => {
+    state.aiUsedQuestions = [];
+    state.aiUsedSentenceWords = [];
+    generateAIReflexPrompt();
+  });
   $("ai-listen-btn")?.addEventListener("click", () => state.aiCurrentPrompt && speakChinese(state.aiCurrentPrompt.zh, 0.9));
   $("ai-listen-slow-btn")?.addEventListener("click", () => state.aiCurrentPrompt && speakChinese(state.aiCurrentPrompt.zh, 0.58));
   $("ai-toggle-hint-btn")?.addEventListener("click", () => {
@@ -1444,7 +1454,7 @@ function updateAIKeyStatus() {
   }
 }
 
-async function callGeminiJSON(prompt) {
+async function callGeminiJSON(prompt, temperature = 0.5) {
   const key = getUserGeminiKey();
   if (!window.__STANDALONE_MODE__) {
     return await api("/api/ai/reflex", {
@@ -1464,7 +1474,7 @@ async function callGeminiJSON(prompt) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.5, responseMimeType: "application/json" },
+          generationConfig: { temperature, responseMimeType: "application/json" },
         }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1479,16 +1489,81 @@ async function callGeminiJSON(prompt) {
   throw lastErr || new Error("Không gọi được Gemini API");
 }
 
-// ── AI Reflex Practice ───────────────────────────────────────────────────────
+// ── AI Reflex Practice (42+ Non-Repeating Questions & 12 Roleplays) ──────────
 const OFFLINE_REFLEX_TEMPLATES = [
-  { zh: "你好！你叫什么名字？", py: "Nǐ hǎo! Nǐ jiào shénme míngzi?", vi: "Xin chào! Bạn tên là gì?", askType: "tên của bạn", patternHint: "我叫 + [tên của bạn]。", expect: ["叫", "我是", "名字", "我叫"], sample: "你好！我叫小明。", samplePy: "Nǐ hǎo! Wǒ jiào Xiǎomíng.", sampleVi: "Xin chào! Tôi tên là Tiểu Minh." },
-  { zh: "你今天忙吗？", py: "Nǐ jīntiān máng ma?", vi: "Hôm nay bạn có bận không?", askType: "hôm nay bạn có bận không", patternHint: "我今天很忙 / 我今天不太忙 / 我不忙。", expect: ["忙", "不忙", "不太忙", "很忙", "还好"], shortOk: ["忙"], sample: "我今天不太忙。", samplePy: "Wǒ jīntiān bú tài máng.", sampleVi: "Hôm nay tôi không bận lắm." },
-  { zh: "你家有几口人？", py: "Nǐ jiā yǒu jǐ kǒu rén?", vi: "Nhà bạn có mấy người?", askType: "số thành viên trong gia đình", patternHint: "我家有 + [số lượng] + 口人。", expect: ["一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "口", "人"], sample: "我家有四口人。", samplePy: "Wǒ jiā yǒu sì kǒu rén.", sampleVi: "Nhà tôi có 4 người." },
-  { zh: "你喜欢吃什么菜？", py: "Nǐ xǐhuan chī shénme cài?", vi: "Bạn thích ăn món gì?", askType: "món ăn bạn thích", patternHint: "我喜欢吃 + [tên món ăn]。", expect: ["喜欢", "吃", "菜", "饭", "面", "饺子", "包子", "肉", "鱼", "越南", "中国", "不"], sample: "我喜欢吃中国菜。", samplePy: "Wǒ xǐhuan chī Zhōngguó cài.", sampleVi: "Tôi thích ăn món Trung Quốc." },
-  { zh: "现在几点了？", py: "Xiànzài jǐ diǎn le?", vi: "Bây giờ là mấy giờ rồi?", askType: "mấy giờ hiện tại", patternHint: "现在 + [giờ] + 点 (+ [phút] + 分 / 半)。", expect: ["点", "半", "分", "一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "现在晚上八点半。", samplePy: "Xiànzài wǎnshang bā diǎn bàn.", sampleVi: "Bây giờ là 8 giờ rưỡi tối." },
-  { zh: "你明天想去哪儿？", py: "Nǐ míngtiān xiǎng qù nǎr?", vi: "Ngày mai bạn muốn đi đâu?", askType: "địa điểm bạn muốn đi ngày mai", patternHint: "我明天想去 + [địa điểm]。", expect: ["去", "在", "家", "学校", "医院", "超市", "书店", "饭店", "公司", "电影院", "公园", "不想"], sample: "我明天想去超市买东西。", samplePy: "Wǒ míngtiān xiǎng qù chāoshì mǎi dōngxi.", sampleVi: "Ngày mai tôi muốn đi siêu thị mua đồ." },
-  { zh: "你会做饭吗？", py: "Nǐ huì zuòfàn ma?", vi: "Bạn biết nấu cơm không?", askType: "bạn có biết nấu cơm không", patternHint: "我会做饭 / 我不会做饭。", expect: ["会", "不会", "一点", "做饭", "做"], shortOk: ["会"], sample: "我会做一点儿中国菜。", samplePy: "Wǒ huì zuò yìdiǎnr Zhōngguó cài.", sampleVi: "Tôi biết nấu một chút món Trung Quốc." },
-  { zh: "你在哪儿工作？", py: "Nǐ zài nǎr gōngzuò?", vi: "Bạn làm việc ở đâu?", askType: "nơi làm việc của bạn", patternHint: "我在 + [nơi làm việc] + 工作。", expect: ["在", "工作", "医院", "学校", "公司", "店", "书店", "家", "银行", "饭店", "不"], sample: "我在医院工作。", samplePy: "Wǒ zài yīyuàn gōngzuò.", sampleVi: "Tôi làm việc ở bệnh viện." },
+  // Bài 1–2: Chào hỏi – Giới thiệu – Làm quen
+  { lesson: "1", zh: "你好！你叫什么名字？", py: "Nǐ hǎo! Nǐ jiào shénme míngzi?", vi: "Xin chào! Bạn tên là gì?", askType: "tên của bạn", patternHint: "我叫 + [tên của bạn]。", expect: ["叫", "我是", "名字", "我叫"], sample: "你好！我叫小明。", samplePy: "Nǐ hǎo! Wǒ jiào Xiǎomíng.", sampleVi: "Xin chào! Tôi tên là Tiểu Minh." },
+  { lesson: "1", zh: "你好吗？今天心情怎么样？", py: "Nǐ hǎo ma? Jīntiān xīnqíng zěnmeyàng?", vi: "Bạn khỏe không? Hôm nay tâm trạng thế nào?", askType: "sức khỏe / tâm trạng của bạn", patternHint: "我很好 / 我很高兴 / 还不错。", expect: ["好", "高兴", "开心", "不错", "累", "忙", "还行"], shortOk: ["好", "忙", "累"], sample: "我很好，很高兴认识你！", samplePy: "Wǒ hěn hǎo, hěn gāoxìng rènshi nǐ!", sampleVi: "Tôi rất khỏe, rất vui được quen bạn!" },
+  { lesson: "1", zh: "你的老师姓什么？", py: "Nǐ de lǎoshī xìng shénme?", vi: "Thầy/cô giáo của bạn họ gì?", askType: "họ của thầy/cô giáo", patternHint: "我的老师姓 + [họ]。", expect: ["姓", "老师", "王", "李", "张", "陈", "叫"], sample: "我的老师姓王。", samplePy: "Wǒ de lǎoshī xìng Wáng.", sampleVi: "Thầy giáo của tôi họ Vương." },
+  { lesson: "2", zh: "你是学生吗？", py: "Nǐ shì xuéshēng ma?", vi: "Bạn có phải là học sinh/sinh viên không?", askType: "bạn có phải học sinh không", patternHint: "我是学生 / 我不是学生。", expect: ["是", "不是", "学生", "工作", "老师", "医生"], shortOk: ["是"], sample: "是的，我是大学生。", samplePy: "Shì de, wǒ shì dàxuéshēng.", sampleVi: "Đúng rồi, tôi là sinh viên đại học." },
+  { lesson: "2", zh: "对不起，我迟到了！", py: "Duìbuqǐ, wǒ chídào le!", vi: "Xin lỗi, tôi đến muộn rồi!", askType: "lời đáp lại khi ai đó xin lỗi", patternHint: "没关系！/ 没事！", expect: ["没关系", "没事", "不要紧", "不客气", "下次"], shortOk: ["没事"], sample: "没关系，请坐吧。", samplePy: "Méi guānxi, qǐng zuò ba.", sampleVi: "Không sao đâu, mời ngồi." },
+  { lesson: "2", zh: "谢谢你的帮助！", py: "Xièxie nǐ de bāngzhù!", vi: "Cảm ơn bạn đã giúp đỡ!", askType: "lời đáp lại khi ai đó cảm ơn", patternHint: "不客气！/ 不用谢！", expect: ["不客气", "不用谢", "没事", "没关系", "应该"], sample: "不客气，不用谢！", samplePy: "Bú kèqi, bú yòng xiè!", sampleVi: "Đừng khách sáo, không cần cảm ơn!" },
+  // Bài 3: Quốc tịch – Ngôn ngữ – Công việc
+  { lesson: "3", zh: "你是哪国人？", py: "Nǐ shì nǎ guó rén?", vi: "Bạn là người nước nào?", askType: "quốc tịch của bạn", patternHint: "我是越南人 / 我是中国人。", expect: ["越南", "中国", "法国", "美国", "泰国", "日本", "韩国", "国人"], sample: "我是越南人。", samplePy: "Wǒ shì Yuènán rén.", sampleVi: "Tôi là người Việt Nam." },
+  { lesson: "3", zh: "你会说中文吗？", py: "Nǐ huì shuō Zhōngwén ma?", vi: "Bạn có biết nói tiếng Trung không?", askType: "khả năng nói tiếng Trung", patternHint: "我会说一点儿中文 / 我会说中文。", expect: ["会", "不会", "一点", "中文", "汉语", "说"], shortOk: ["会"], sample: "我会说一点儿中文。", samplePy: "Wǒ huì shuō yìdiǎnr Zhōngwén.", sampleVi: "Tôi biết nói một chút tiếng Trung." },
+  { lesson: "3", zh: "你今天忙吗？", py: "Nǐ jīntiān máng ma?", vi: "Hôm nay bạn có bận không?", askType: "hôm nay bạn có bận không", patternHint: "我今天很忙 / 我今天不太忙 / 我不忙。", expect: ["忙", "不忙", "不太忙", "很忙", "还好"], shortOk: ["忙"], sample: "我今天不太忙。", samplePy: "Wǒ jīntiān bú tài máng.", sampleVi: "Hôm nay tôi không bận lắm." },
+  { lesson: "3", zh: "这是谁的手机？", py: "Zhè shì shéi de shǒujī?", vi: "Đây là điện thoại của ai?", askType: "chủ nhân của chiếc điện thoại", patternHint: "这是我的手机 / 这是我朋友的手机。", expect: ["我的", "他的", "她的", "朋友", "老师", "姐姐", "哥哥", "爸爸", "妈妈", "手机", "不是"], sample: "这是我姐姐的手机。", samplePy: "Zhè shì wǒ jiějie de shǒujī.", sampleVi: "Đây là điện thoại của chị gái tôi." },
+  { lesson: "3", zh: "你有女朋友吗？", py: "Nǐ yǒu nǚpéngyou ma?", vi: "Bạn có bạn gái chưa?", askType: "bạn có bạn gái chưa", patternHint: "我有女朋友 / 我没有女朋友。", expect: ["有", "没有", "女朋友", "男朋友", "还没"], shortOk: ["有"], sample: "我还没有女朋友。", samplePy: "Wǒ hái méiyǒu nǚpéngyou.", sampleVi: "Tôi vẫn chưa có bạn gái." },
+  // Bài 4: Gia đình – Số lượng – Tuổi tác
+  { lesson: "4", zh: "你家有几口人？", py: "Nǐ jiā yǒu jǐ kǒu rén?", vi: "Nhà bạn có mấy người?", askType: "số thành viên trong gia đình", patternHint: "我家有 + [số lượng] + 口人。", expect: ["一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "口", "人", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "我家有四口人。", samplePy: "Wǒ jiā yǒu sì kǒu rén.", sampleVi: "Nhà tôi có 4 người." },
+  { lesson: "4", zh: "你有哥哥或者弟弟吗？", py: "Nǐ yǒu gēge huòzhě dìdi ma?", vi: "Bạn có anh trai hay em trai không?", askType: "bạn có anh/em trai không", patternHint: "我有一个哥哥 / 我没有哥哥。", expect: ["有", "没有", "哥哥", "弟弟", "妹妹", "姐姐"], shortOk: ["有"], sample: "我有一个哥哥和一个妹妹。", samplePy: "Wǒ yǒu yí gè gēge hé yí gè mèimei.", sampleVi: "Tôi có một anh trai và một em gái." },
+  { lesson: "4", zh: "你今年多大了？", py: "Nǐ jīnnián duō dà le?", vi: "Năm nay bạn bao nhiêu tuổi rồi?", askType: "tuổi của bạn", patternHint: "我今年 + [số tuổi] + 岁。", expect: ["岁", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "我今年二十二岁。", samplePy: "Wǒ jīnnián èrshí'èr suì.", sampleVi: "Năm nay tôi 22 tuổi." },
+  { lesson: "4", zh: "你家有几只小猫？", py: "Nǐ jiā yǒu jǐ zhī xiǎo māo?", vi: "Nhà bạn có mấy con mèo nhỏ?", askType: "số con mèo ở nhà", patternHint: "我家有一只小猫 / 我家没有猫。", expect: ["有", "没有", "只", "猫", "狗", "一", "两", "二", "三"], sample: "我家有一只小猫和一只狗。", samplePy: "Wǒ jiā yǒu yì zhī xiǎo māo hé yì zhī gǒu.", sampleVi: "Nhà tôi có một con mèo nhỏ và một con chó." },
+  { lesson: "4", zh: "你的老师有多少个学生？", py: "Nǐ de lǎoshī yǒu duōshao gè xuéshēng?", vi: "Thầy/cô giáo của bạn có bao nhiêu học sinh?", askType: "số lượng học sinh của giáo viên", patternHint: "我的老师有 + [số] + 个学生。", expect: ["个", "学生", "十", "二", "三", "四", "五", "六", "七", "八", "九", "百", "多", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "我的老师有二十个学生。", samplePy: "Wǒ de lǎoshī yǒu èrshí gè xuéshēng.", sampleVi: "Thầy giáo tôi có 20 học sinh." },
+  // Bài 5: Ngày tháng – Thứ – Ăn uống – Sở thích
+  { lesson: "5", zh: "今天几号？星期几？", py: "Jīntiān jǐ hào? Xīngqī jǐ?", vi: "Hôm nay ngày mấy? Thứ mấy?", askType: "ngày và thứ hôm nay", patternHint: "今天 + [tháng] 月 [ngày] 号，星期 + [thứ]。", expect: ["号", "日", "月", "星期", "礼拜", "天", "一", "二", "三", "四", "五", "六", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "今天三十号，星期三。", samplePy: "Jīntiān sānshí hào, xīngqīsān.", sampleVi: "Hôm nay ngày 30, thứ Tư." },
+  { lesson: "5", zh: "你会做饭吗？", py: "Nǐ huì zuòfàn ma?", vi: "Bạn biết nấu cơm không?", askType: "bạn có biết nấu cơm không", patternHint: "我会做饭 / 我不会做饭。", expect: ["会", "不会", "一点", "做饭", "做", "菜", "面"], shortOk: ["会"], sample: "我会做一点儿中国菜。", samplePy: "Wǒ huì zuò yìdiǎnr Zhōngguó cài.", sampleVi: "Tôi biết nấu một chút món Trung Quốc." },
+  { lesson: "5", zh: "你喜欢吃面条儿还是饺子？", py: "Nǐ xǐhuan chī miàntiáor háishi jiǎozi?", vi: "Bạn thích ăn mì sợi hay há cảo?", askType: "chọn mì sợi hay há cảo", patternHint: "我喜欢吃面条儿 / 我喜欢吃饺子。", expect: ["面", "饺子", "都", "喜欢", "吃", "饭", "不"], sample: "我非常喜欢吃饺子！", samplePy: "Wǒ fēicháng xǐhuan chī jiǎozi!", sampleVi: "Tôi vô cùng thích ăn há cảo!" },
+  { lesson: "5", zh: "你喜欢吃什么菜？", py: "Nǐ xǐhuan chī shénme cài?", vi: "Bạn thích ăn món gì?", askType: "món ăn bạn thích", patternHint: "我喜欢吃 + [tên món ăn]。", expect: ["喜欢", "吃", "菜", "饭", "面", "饺子", "包子", "肉", "鱼", "越南", "中国", "辣"], sample: "我喜欢吃越南菜。", samplePy: "Wǒ xǐhuan chī Yuènán cài.", sampleVi: "Tôi thích ăn món Việt Nam." },
+  { lesson: "5", zh: "昨天你休息还是上班？", py: "Zuótiān nǐ xiūxi háishi shàngbān?", vi: "Hôm qua bạn nghỉ hay đi làm?", askType: "hôm qua bạn nghỉ hay đi làm", patternHint: "昨天我休息 / 昨天我上班。", expect: ["休息", "上班", "上课", "家", "工作", "去", "没"], sample: "昨天我休息，在家看书。", samplePy: "Zuótiān wǒ xiūxi, zài jiā kànshū.", sampleVi: "Hôm qua tôi nghỉ, ở nhà đọc sách." },
+  { lesson: "5", zh: "你的新电脑好看吗？", py: "Nǐ de xīn diànnǎo hǎokàn ma?", vi: "Máy tính mới của bạn có đẹp không?", askType: "máy tính mới có đẹp không", patternHint: "真好看！/ 非常好看！", expect: ["好看", "漂亮", "好", "真", "非常", "不错", "不", "没"], sample: "真的很好看，我非常喜欢。", samplePy: "Zhēn de hěn hǎokàn, wǒ fēicháng xǐhuan.", sampleVi: "Thật sự rất đẹp, tôi vô cùng thích." },
+  // Bài 6: Mua sắm – Đi lại – Điện thoại
+  { lesson: "6", zh: "你的手机号是多少？", py: "Nǐ de shǒujī hào shì duōshao?", vi: "Số điện thoại của bạn là bao nhiêu?", askType: "số điện thoại của bạn", patternHint: "我的手机号是 + [dãy số]。", expect: ["号", "是", "零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "我的手机号是0912345678。", samplePy: "Wǒ de shǒujī hào shì 0912345678.", sampleVi: "SĐT của tôi là 0912345678." },
+  { lesson: "6", zh: "你明天想去哪儿？", py: "Nǐ míngtiān xiǎng qù nǎr?", vi: "Ngày mai bạn muốn đi đâu?", askType: "địa điểm bạn muốn đi ngày mai", patternHint: "我明天想去 + [địa điểm]。", expect: ["去", "在", "家", "学校", "医院", "超市", "书店", "饭店", "公司", "电影院", "公园", "咖啡馆", "不想"], sample: "我明天想去超市买东西。", samplePy: "Wǒ míngtiān xiǎng qù chāoshì mǎi dōngxi.", sampleVi: "Ngày mai tôi muốn đi siêu thị mua đồ." },
+  { lesson: "6", zh: "你去超市想买什么？", py: "Nǐ qù chāoshì xiǎng mǎi shénme?", vi: "Bạn đi siêu thị muốn mua gì?", askType: "đồ bạn muốn mua ở siêu thị", patternHint: "我想买 + [đồ vật / món ăn]。", expect: ["买", "牛奶", "包子", "菜", "米饭", "饺子", "东西", "书", "水果", "水", "茶", "咖啡", "衣"], sample: "我想买一些牛奶和包子。", samplePy: "Wǒ xiǎng mǎi yìxiē niúnǎi hé bāozi.", sampleVi: "Tôi muốn mua một ít sữa bò và bánh bao." },
+  { lesson: "6", zh: "你们怎么去西安饭店？", py: "Nǐmen zěnme qù Xi'ān Fàndiàn?", vi: "Các bạn đi tới nhà hàng Tây An bằng cách nào?", askType: "phương tiện đi lại", patternHint: "我们坐出租车 / 地铁 / 公交车去。", expect: ["坐", "出租车", "地铁", "公交车", "走", "骑", "开车", "飞机", "去"], sample: "我们坐出租车去吧。", samplePy: "Wǒmen zuò chūzūchē qù ba.", sampleVi: "Chúng ta đi taxi tới nhé." },
+  { lesson: "6", zh: "那边的包子好吃吗？", py: "Nàbiān de bāozi hǎochī ma?", vi: "Bánh bao bên đó có ngon không?", askType: "nhận xét bánh bao ngon hay không", patternHint: "非常好吃！/ 不太好吃。", expect: ["好吃", "好", "非常", "不错", "辣", "甜", "不", "没吃"], sample: "那边的包子非常好吃！", samplePy: "Nàbiān de bāozi fēicháng hǎochī!", sampleVi: "Bánh bao bên đó vô cùng ngon!" },
+  // Bài 7: Thời gian – Lịch trình – Địa điểm
+  { lesson: "7", zh: "现在几点了？", py: "Xiànzài jǐ diǎn le?", vi: "Bây giờ là mấy giờ rồi?", askType: "mấy giờ hiện tại", patternHint: "现在 + [giờ] + 点 (+ [phút] + 分 / 半)。", expect: ["点", "半", "分", "刻", "差", "一", "二", "两", "三", "四", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "现在晚上八点半。", samplePy: "Xiànzài wǎnshang bā diǎn bàn.", sampleVi: "Bây giờ là 8 giờ rưỡi tối." },
+  { lesson: "7", zh: "你晚上几点下班？", py: "Nǐ wǎnshang jǐ diǎn xiàbān?", vi: "Buổi tối mấy giờ bạn tan làm?", askType: "giờ tan làm của bạn", patternHint: "我晚上 + [giờ] + 点下班。", expect: ["点", "半", "下班", "下课", "晚上", "下午", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "我晚上六点半下班。", samplePy: "Wǒ wǎnshang liù diǎn bàn xiàbān.", sampleVi: "Tôi 6 giờ rưỡi tối tan làm." },
+  { lesson: "7", zh: "下午你想不想去看电影？", py: "Xiàwǔ nǐ xiǎng bu xiǎng qù kàn diànyǐng?", vi: "Buổi chiều bạn có muốn đi xem phim không?", askType: "bạn có muốn đi xem phim chiều nay không", patternHint: "想，我们下午去吧！/ 不想，我还有事。", expect: ["想", "不想", "去", "不去", "电影", "有事", "忙", "没时间", "好啊", "好吧", "可以"], sample: "想啊！我们下午三点在电影院见吧。", samplePy: "Xiǎng a! Wǒmen xiàwǔ sān diǎn zài diànyǐngyuàn jiàn ba.", sampleVi: "Muốn chứ! 3 giờ chiều gặp ở rạp phim nhé." },
+  { lesson: "7", zh: "你每天早上几点起床？", py: "Nǐ měitiān zǎoshang jǐ diǎn qǐchuáng?", vi: "Mỗi sáng bạn thức dậy lúc mấy giờ?", askType: "giờ thức dậy buổi sáng", patternHint: "我早上 + [giờ] + 点起床。", expect: ["点", "半", "起床", "早上", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "我每天早上七点起床。", samplePy: "Wǒ měitiān zǎoshang qī diǎn qǐchuáng.", sampleVi: "Mỗi sáng tôi dậy lúc 7 giờ." },
+  { lesson: "7", zh: "你晚上几点睡觉？", py: "Nǐ wǎnshang jǐ diǎn shuìjiào?", vi: "Buổi tối mấy giờ bạn đi ngủ?", askType: "giờ đi ngủ buổi tối", patternHint: "我晚上 + [giờ] + 点睡觉。", expect: ["点", "半", "睡觉", "晚上", "九", "十", "十一", "十二", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "我晚上十一点睡觉。", samplePy: "Wǒ wǎnshang shíyī diǎn shuìjiào.", sampleVi: "Tôi đi ngủ lúc 11 giờ tối." },
+  // Bài 8: Nghề nghiệp – Vị trí – Khả năng
+  { lesson: "8", zh: "你在哪儿工作？", py: "Nǐ zài nǎr gōngzuò?", vi: "Bạn làm việc ở đâu?", askType: "nơi làm việc của bạn", patternHint: "我在 + [nơi làm việc] + 工作。", expect: ["在", "工作", "医院", "学校", "公司", "店", "书店", "家", "银行", "饭店", "不", "学生"], sample: "我在医院工作。", samplePy: "Wǒ zài yīyuàn gōngzuò.", sampleVi: "Tôi làm việc ở bệnh viện." },
+  { lesson: "8", zh: "你爸爸妈妈做什么工作？", py: "Nǐ bàba māma zuò shénme gōngzuò?", vi: "Bố mẹ bạn làm nghề gì?", askType: "nghề nghiệp của bố mẹ", patternHint: "我爸爸是医生 / 老师 / 职员。", expect: ["医生", "老师", "职员", "警察", "工作", "是", "自由", "在家", "公司", "医院", "学校"], sample: "我爸爸是医生，我妈妈是老师。", samplePy: "Wǒ bàba shì yīshēng, wǒ māma shì lǎoshī.", sampleVi: "Bố tôi là bác sĩ, mẹ tôi là giáo viên." },
+  { lesson: "8", zh: "你看见我的小猫了吗？", py: "Nǐ kànjiàn wǒ de xiǎo māo le ma?", vi: "Bạn có nhìn thấy con mèo nhỏ của tôi không?", askType: "vị trí con mèo nhỏ", patternHint: "在桌子下 / 我没看见。", expect: ["看见", "没看见", "没", "在", "桌子", "椅子", "房间", "外", "里", "前", "后"], sample: "看见了，它在桌子下面呢！", samplePy: "Kànjiàn le, tā zài zhuōzi xiàmiàn ne!", sampleVi: "Thấy rồi, nó ở dưới gầm bàn kìa!" },
+  { lesson: "8", zh: "下午两点你能到吗？", py: "Xiàwǔ liǎng diǎn nǐ néng dào ma?", vi: "2 giờ chiều bạn có đến được không?", askType: "bạn có đến kịp 2 giờ chiều không", patternHint: "我能到 / 我不能到，我还有课。", expect: ["能", "不能", "可以", "没问题", "到", "忙", "有事", "上课", "迟到"], shortOk: ["能"], sample: "没问题，我下午两点能到。", samplePy: "Méi wèntí, wǒ xiàwǔ liǎng diǎn néng dào.", sampleVi: "Không vấn đề gì, 2 giờ chiều tôi đến được." },
+  // Bài 9: Câu tồn hiện – Thứ tự – Hoạt động & Giải trí
+  { lesson: "9", zh: "学校前边有什么？", py: "Xuéxiào qiánbian yǒu shénme?", vi: "Phía trước trường học có gì?", askType: "nơi chốn ở phía trước trường học", patternHint: "学校前边有一家 + [địa điểm]。", expect: ["有", "是", "电影院", "超市", "书店", "咖啡馆", "餐厅", "饭店", "银行", "公园", "小店", "没有", "前边"], sample: "学校前边有一家咖啡馆和一家书店。", samplePy: "Xuéxiào qiánbian yǒu yì jiā kāfēiguǎn hé yì jiā shūdiàn.", sampleVi: "Trước trường học có một quán cà phê và một hiệu sách." },
+  { lesson: "9", zh: "桌子上有几本书？", py: "Zhuōzi shang yǒu jǐ běn shū?", vi: "Trên bàn có mấy quyển sách?", askType: "số lượng sách trên bàn", patternHint: "桌子上有 + [số] + 本书。", expect: ["本", "书", "没有", "一", "两", "二", "三", "四", "五", "几", "0", "1", "2", "3", "4", "5"], sample: "桌子上有两本中文书。", samplePy: "Zhuōzi shang yǒu liǎng běn Zhōngwén shū.", sampleVi: "Trên bàn có hai quyển sách tiếng Trung." },
+  { lesson: "9", zh: "你明天上午在哪儿学习？", py: "Nǐ míngtiān shàngwǔ zài nǎr xuéxí?", vi: "Sáng mai bạn học bài ở đâu?", askType: "địa điểm học sáng mai", patternHint: "我明天上午在 + [địa điểm] + 学习。", expect: ["在", "学校", "家", "房间", "书店", "咖啡馆", "学习", "读书", "上课"], sample: "我明天上午在学校学习。", samplePy: "Wǒ míngtiān shàngwǔ zài xuéxiào xuéxí.", sampleVi: "Sáng mai tôi học ở trường." },
+  { lesson: "9", zh: "你喜欢听音乐还是玩游戏？", py: "Nǐ xǐhuan tīng yīnyuè háishi wán yóuxì?", vi: "Bạn thích nghe nhạc hay chơi game?", askType: "chọn nghe nhạc hay chơi game", patternHint: "我喜欢听音乐 / 我喜欢玩游戏。", expect: ["音乐", "听", "歌", "游戏", "玩", "都", "喜欢", "看电视", "读书"], sample: "我喜欢一边听音乐一边读书。", samplePy: "Wǒ xǐhuan yìbiān tīng yīnyuè yìbiān dúshū.", sampleVi: "Tôi thích vừa nghe nhạc vừa đọc sách." },
+  { lesson: "9", zh: "周末你常和朋友做什么？", py: "Zhōumò nǐ cháng hé péngyou zuò shénme?", vi: "Cuối tuần bạn thường làm gì cùng bạn bè?", askType: "hoạt động cuối tuần với bạn", patternHint: "我常和朋友去 + [hoạt động]。", expect: ["玩", "游戏", "唱", "歌", "电影", "咖啡", "饭", "公园", "运动", "逛", "去", "喝"], sample: "我常和朋友去咖啡馆喝茶、聊天。", samplePy: "Wǒ cháng hé péngyou qù kāfēiguǎn hē chá, liáotiān.", sampleVi: "Tôi thường cùng bạn ra quán cà phê uống trà, trò chuyện." },
+  { lesson: "9", zh: "她唱的中文歌好听吗？", py: "Tā chàng de Zhōngwén gē hǎotīng ma?", vi: "Bài hát tiếng Trung cô ấy hát có hay không?", askType: "nhận xét bài hát nghe có hay không", patternHint: "非常好听！/ 很好听！", expect: ["好听", "好", "真", "非常", "不错", "一般", "不"], sample: "非常好听，我很喜欢听她唱歌！", samplePy: "Fēicháng hǎotīng, wǒ hěn xǐhuan tīng tā chànggē!", sampleVi: "Nghe hay lắm, tôi rất thích nghe cô ấy hát!" },
+  { lesson: "9", zh: "我们七点在电影院外边见，好吗？", py: "Wǒmen qī diǎn zài diànyǐngyuàn wàibian jiàn, hǎo ma?", vi: "7 giờ mình gặp nhau ở ngoài rạp chiếu phim nhé?", askType: "đồng ý hay từ chối lời hẹn", patternHint: "好啊，七点见！/ 不好意思，我七点有事。", expect: ["好", "好的", "可以", "行", "没问题", "见", "不好意思", "忙", "有事", "不行", "迟到"], sample: "好的，我们七点在电影院外边见！", samplePy: "Hǎo de, wǒmen qī diǎn zài diànyǐngyuàn wàibian jiàn!", sampleVi: "Được nhé, 7 giờ mình gặp nhau bên ngoài rạp phim!" },
+  { lesson: "9", zh: "你现在学到第几课了？", py: "Nǐ xiànzài xué dào dì jǐ kè le?", vi: "Bây giờ bạn học đến bài thứ mấy rồi?", askType: "bài học hiện tại của bạn", patternHint: "我学到第九课了。", expect: ["第", "课", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], sample: "我现在学到第九课了。", samplePy: "Wǒ xiànzài xué dào dì jiǔ kè le.", sampleVi: "Bây giờ tôi học đến bài thứ 9 rồi." },
+];
+
+const OFFLINE_ROLEPLAY_SCENARIOS = [
+  { lesson: "6", zh: "欢迎光临！请问您想买点儿什么？", py: "Huānyíng guānglín! Qǐngwèn nín xiǎng mǎi diǎnr shénme?", vi: "[Siêu thị] Chào mừng quý khách! Bạn muốn mua gì?", askType: "món đồ bạn muốn mua", patternHint: "我想买 + [món đồ]！", expect: ["买", "要", "牛奶", "包子", "菜", "书", "米饭", "饺子", "东西", "水", "茶"], sample: "我想买两瓶牛奶和一些包子。", samplePy: "Wǒ xiǎng mǎi liǎng píng niúnǎi hé yìxiē bāozi.", sampleVi: "Tôi muốn mua 2 chai sữa và một ít bánh bao." },
+  { lesson: "5", zh: "今天晚上你想吃什么？我给你做！", py: "Jīntiān wǎnshang nǐ xiǎng chī shénme? Wǒ gěi nǐ zuò!", vi: "[Ở nhà] Tối nay bạn muốn ăn gì? Mình nấu cho!", askType: "món bạn muốn ăn tối", patternHint: "我想吃 + [món ăn]，谢谢！", expect: ["吃", "面", "饺子", "菜", "米饭", "包子", "谢谢", "随便", "都行"], sample: "我想吃面条儿和越南菜，谢谢！", samplePy: "Wǒ xiǎng chī miàntiáor hé Yuènán cài, xièxie!", sampleVi: "Tôi muốn ăn mì sợi và món Việt, cảm ơn nhé!" },
+  { lesson: "9", zh: "你好！请问附近有咖啡馆吗？", py: "Nǐ hǎo! Qǐngwèn fùjìn yǒu kāfēiguǎn ma?", vi: "[Hỏi đường] Xin chào! Cho hỏi gần đây có quán cà phê không?", askType: "chỉ đường tới quán cà phê", patternHint: "有，在学校前边 / 书店旁边。", expect: ["有", "没有", "在", "前", "后", "旁", "外", "里", "学校", "书店", "那边", "这边"], sample: "有，学校前边就有一家咖啡馆。", samplePy: "Yǒu, xuéxiào qiánbian jiù yǒu yì jiā kāfēiguǎn.", sampleVi: "Có, ngay phía trước trường có một quán cà phê." },
+  { lesson: "1", zh: "你好，王老师！好久不见！", py: "Nǐ hǎo, Wáng lǎoshī! Hǎojiǔ bú jiàn!", vi: "[Gặp thầy cô] Em chào thầy Vương! Lâu rồi không gặp!", askType: "chào lại thầy giáo & hỏi thăm", patternHint: "王老师好！您最近忙吗？", expect: ["老师", "好", "您", "忙", "高兴", "久", "见"], sample: "王老师好！您身体好吗？", samplePy: "Wáng lǎoshī hǎo! Nín shēntǐ hǎo ma?", sampleVi: "Em chào thầy Vương! Thầy có khỏe không ạ?" },
+  { lesson: "6", zh: "喂，你好！我是陈天中，请问你在家吗？", py: "Wèi, nǐ hǎo! Wǒ shì Chén Tiānzhōng, qǐngwèn nǐ zài jiā ma?", vi: "[Gọi điện] Alo xin chào! Mình là Trần Thiên Trung, bạn có ở nhà không?", askType: "trả lời điện thoại (có ở nhà hay không)", patternHint: "我在家呢！/ 我不在家，我在公司。", expect: ["在", "不在", "家", "学校", "公司", "外面", "超市", "马上", "你好", "喂"], sample: "我在家呢！你晚上来玩吧。", samplePy: "Wǒ zài jiā ne! Nǐ wǎnshang lái wán ba.", sampleVi: "Mình đang ở nhà nè! Tối qua chơi đi." },
+  { lesson: "7", zh: "你明天下午有时间吗？我们去看电影吧！", py: "Nǐ míngtiān xiàwǔ yǒu shíjiān ma? Wǒmen qù kàn diànyǐng ba!", vi: "[Rủ đi chơi] Chiều mai bạn rảnh không? Mình đi xem phim nhé!", askType: "đồng ý hoặc hẹn lại giờ đi xem phim", patternHint: "好啊，几点见？/ 对不起，我明天上课。", expect: ["好", "可以", "没问题", "几点", "有", "没有", "忙", "上课", "上班", "对不起", "见"], sample: "好啊！我们下午四点在电影院见。", samplePy: "Hǎo a! Wǒmen xiàwǔ sì diǎn zài diànyǐngyuàn jiàn.", sampleVi: "Được chứ! 4 giờ chiều gặp ở rạp chiếu phim." },
+  { lesson: "9", zh: "你为什么在咖啡馆读书？", py: "Nǐ wèishénme zài kāfēiguǎn dúshū?", vi: "[Quán cà phê] Sao bạn lại đọc sách ở quán cà phê?", askType: "lý do thích đọc sách ở quán cà phê", patternHint: "因为这里很安静 / 咖啡很好喝。", expect: ["因为", "喜欢", "安静", "好喝", "好吃", "漂亮", "舒服", "冷", "家", "吵", "听音乐"], sample: "因为这里很安静，音乐也很好听。", samplePy: "Yīnwèi zhèlǐ hěn ānjìng, yīnyuè yě hěn hǎotīng.", sampleVi: "Vì ở đây rất yên tĩnh, nhạc cũng rất hay." },
+  { lesson: "8", zh: "老师，我能问一个问题吗？", py: "Lǎoshī, wǒ néng wèn yí gè wèntí ma?", vi: "[Lớp học] Thưa thầy/cô, em có thể hỏi một câu hỏi được không ạ?", askType: "cho phép học sinh đặt câu hỏi", patternHint: "可以，请说吧！/ 当然可以，问吧！", expect: ["可以", "能", "请", "说", "问", "当然", "好", "没问题"], sample: "当然可以，请问吧！", samplePy: "Dāngrán kěyǐ, qǐng wèn ba!", sampleVi: "Tất nhiên được, em cứ hỏi đi!" },
+  { lesson: "9", zh: "请问，您要几本中文书？", py: "Qǐngwèn, nín yào jǐ běn Zhōngwén shū?", vi: "[Hiệu sách] Xin hỏi bạn lấy mấy quyển sách tiếng Trung?", askType: "số lượng sách cần mua", patternHint: "我要 + [số lượng] + 本中文书。", expect: ["要", "本", "一", "两", "二", "三", "四", "五", "买", "0", "1", "2", "3", "4", "5"], sample: "我要两本中文书和一本杂志。", samplePy: "Wǒ yào liǎng běn Zhōngwén shū hé yì běn zázhì.", sampleVi: "Tôi lấy 2 quyển sách tiếng Trung và 1 quyển tạp chí." },
+  { lesson: "6", zh: "司机师傅，请去西安饭店！", py: "Sījī shīfu, qǐng qù Xi'ān Fàndiàn!", vi: "[Trên xe taxi] Bạn đóng vai tài xế đáp lại khách đi nhà hàng Tây An:", askType: "lời đáp của tài xế taxi", patternHint: "好的，请坐好！/ 没问题，马上到！", expect: ["好", "没问题", "请坐", "到", "走", "分钟", "可以", "行"], sample: "好的，请坐好！十分钟后到。", samplePy: "Hǎo de, qǐng zuò hǎo! Shí fēnzhōng hòu dào.", sampleVi: "Được ạ, mời ngồi chắc nhé! 10 phút nữa tới." },
+  { lesson: "8", zh: "你哥哥今天怎么没来上班？", py: "Nǐ gēge jīntiān zěnme méi lái shàngbān?", vi: "[Công ty] Sao hôm nay anh trai bạn không đi làm?", askType: "lý do anh trai nghỉ làm", patternHint: "他今天休息 / 他去医院了 / 他有点忙。", expect: ["休息", "医院", "生病", "家", "忙", "有事", "晚", "来", "去", "迟到"], sample: "他今天休息，下午去医院看朋友。", samplePy: "Tā jīntiān xiūxi, xiàwǔ qù yīyuàn kàn péngyou.", sampleVi: "Hôm nay anh ấy nghỉ, chiều đi bệnh viện thăm bạn." },
+  { lesson: "9", zh: "周末我们一起去公园玩儿，怎么样？", py: "Zhōumò wǒmen yìqǐ qù gōngyuán wánr, zěnmeyàng?", vi: "[Hẹn bạn] Cuối tuần mình cùng ra công viên chơi nhé, thấy sao?", askType: "phản hồi rủ đi công viên", patternHint: "太好了！我也很想去！/ 不好意思，我没时间。", expect: ["好", "太好了", "想", "去", "可以", "没问题", "忙", "有事", "不", "见"], sample: "太好了！那里的风景很漂亮！", samplePy: "Tài hǎo le! Nàlǐ de fēngjǐng hěn piàoliang!", sampleVi: "Tuyệt quá! Phong cảnh ở đó đẹp lắm!" },
+];
+
+const SENTENCE_FRAMES = [
+  { zh: (w) => `请用「${w.hanzi}」造一个句子`, py: (w) => `Qǐng yòng "${w.pinyin}" zào yí gè jùzi.`, vi: (w) => `Hãy đặt 1 câu với từ "${w.hanzi}" (${w.meaning}).`, sample: (w) => `我今天学习了「${w.hanzi}」这个词。` },
+  { zh: (w) => `你能用「${w.hanzi}」说一句日常对话吗？`, py: (w) => `Nǐ néng yòng "${w.pinyin}" shuō yí jù rìcháng duìhuà ma?`, vi: (w) => `Hãy nói 1 câu giao tiếp có dùng "${w.hanzi}" (${w.meaning}).`, sample: (w) => `我和朋友经常说「${w.hanzi}」。` },
+  { zh: (w) => `请用「${w.hanzi}」问一个问题（吗 / 什么 / 哪儿…）`, py: (w) => `Qǐng yòng "${w.pinyin}" wèn yí gè wèntí.`, vi: (w) => `Hãy đặt 1 câu hỏi có dùng "${w.hanzi}" (${w.meaning}).`, sample: (w) => `你知道「${w.hanzi}」怎么用吗？` },
 ];
 
 const COMMON_REPLY_CONTEXT = [
@@ -1534,11 +1609,15 @@ async function generateAIReflexPrompt() {
   $("ai-prompt-role").textContent = modeLabels[mode] || modeLabels.qa;
 
   const canUseAI = !!getUserGeminiKey() || (!window.__STANDALONE_MODE__ && state.stats?.has_gemini_key);
+  let remainingNote = "";
   if (canUseAI) {
-    $("ai-prompt-zh").textContent = "Đang nhờ AI nghĩ câu hỏi...";
+    $("ai-prompt-zh").textContent = "Đang nhờ AI nghĩ câu hỏi mới...";
     try {
       const targetStr = picked.map((w) => `${w.hanzi} (${w.pinyin}: ${w.meaning})`).join(", ");
-      const prompt = `Bạn là giáo viên tiếng Trung giao tiếp (${level}). Hãy tạo 1 bài luyện phản xạ kiểu "${mode}" sử dụng các từ sau: ${targetStr}.
+      const avoidList = state.aiUsedQuestions.slice(-14).join(" | ");
+      const prompt = `Bạn là giáo viên tiếng Trung giao tiếp sáng tạo (${level}). Hãy tạo 1 bài luyện phản xạ hoàn toàn MỚI, TỰ NHIÊN và ĐA DẠNG kiểu "${mode}" xoay quanh các từ sau: ${targetStr}.
+TUYỆT ĐỐI KHÔNG lặp lại hoặc hỏi giống các câu đã hỏi trước đó: ${avoidList || "(chưa có)"}.
+Hãy đổi chủ đề đa dạng (ăn uống, đi lại, bạn bè, gia đình, trường học, công việc, mua sắm, cuối tuần, thời gian, sở thích, hỏi đường...).
 Trả về JSON đúng định dạng:
 {
   "zh": "Câu hỏi/tình huống ngắn tự nhiên bằng tiếng Trung giản thể",
@@ -1548,34 +1627,81 @@ Trả về JSON đúng định dạng:
   "samplePy": "Pinyin câu trả lời mẫu",
   "sampleVi": "Nghĩa câu trả lời mẫu"
 }`;
-      const res = await callGeminiJSON(prompt);
+      const res = await callGeminiJSON(prompt, 0.88);
       state.aiCurrentPrompt = res;
     } catch {
-      state.aiCurrentPrompt = pickOfflineReflex(mode, picked);
+      const off = pickOfflineReflex(mode, pool, picked, lesson);
+      state.aiCurrentPrompt = off.item;
+      remainingNote = off.note;
     }
   } else {
-    state.aiCurrentPrompt = pickOfflineReflex(mode, picked);
+    const off = pickOfflineReflex(mode, pool, picked, lesson);
+    state.aiCurrentPrompt = off.item;
+    remainingNote = off.note;
   }
 
+  if (state.aiCurrentPrompt && state.aiCurrentPrompt.zh) {
+    state.aiUsedQuestions.push(state.aiCurrentPrompt.zh);
+  }
+  $("ai-prompt-role").textContent = `${modeLabels[mode] || modeLabels.qa}${remainingNote ? ` (${remainingNote})` : ""}`;
   $("ai-prompt-zh").textContent = state.aiCurrentPrompt.zh;
   $("ai-prompt-py").textContent = state.aiCurrentPrompt.py || "";
   $("ai-prompt-vi").textContent = state.aiCurrentPrompt.vi || "";
   speakChinese(state.aiCurrentPrompt.zh, 0.9);
 }
 
-function pickOfflineReflex(mode, picked) {
-  if (mode === "sentence" && picked.length) {
-    const w = picked[0];
+function pickOfflineReflex(mode, lessonPool, picked, lessonName) {
+  if (mode === "sentence" && lessonPool.length) {
+    const usedSet = new Set(state.aiUsedSentenceWords);
+    let unusedWords = lessonPool.filter((w) => !usedSet.has(w.hanzi));
+    if (!unusedWords.length) {
+      state.aiUsedSentenceWords = [];
+      unusedWords = lessonPool.slice();
+    }
+    const w = shuffle(unusedWords)[0];
+    state.aiUsedSentenceWords.push(w.hanzi);
+    state.aiTargetWords = [w];
+    $("ai-target-words").innerHTML = `<span class="small muted">Từ cần đặt câu:</span><span class="pill pill-gold" title="${escapeHtml(w.meaning)}">${escapeHtml(w.hanzi)} (${escapeHtml(w.pinyin)})</span>`;
+    const frame = shuffle(SENTENCE_FRAMES)[0];
     return {
-      zh: `请用「${w.hanzi}」造一个句子`,
-      py: `Qǐng yòng "${w.pinyin}" zào yí gè jùzi.`,
-      vi: `Hãy đặt 1 câu với từ "${w.hanzi}" (${w.meaning}).`,
-      sample: `我喜欢「${w.hanzi}」这个词。`,
-      samplePy: `Wǒ xǐhuan "${w.pinyin}" zhège cí.`,
-      sampleVi: `Tôi thích từ "${w.hanzi}".`,
+      item: {
+        zh: frame.zh(w),
+        py: frame.py(w),
+        vi: frame.vi(w),
+        sample: frame.sample(w),
+        samplePy: `(${w.pinyin})`,
+        sampleVi: `Câu mẫu dùng từ "${w.hanzi}" (${w.meaning}).`,
+      },
+      note: `Từ mới #${state.aiUsedSentenceWords.length}/${lessonPool.length}`,
     };
   }
-  return shuffle(OFFLINE_REFLEX_TEMPLATES)[0];
+
+  const baseBank = mode === "roleplay" ? OFFLINE_ROLEPLAY_SCENARIOS : OFFLINE_REFLEX_TEMPLATES;
+  const lessonNumMatch = String(lessonName || "").match(/Bài\s*(\d+)/i);
+  const targetNum = lessonNumMatch ? lessonNumMatch[1] : null;
+
+  // Prefer questions from selected lesson first when available, otherwise use the whole diverse bank
+  let candidates = targetNum ? baseBank.filter((q) => q.lesson === targetNum) : [];
+  if (candidates.length < 2) candidates = baseBank;
+
+  const usedSet = new Set(state.aiUsedQuestions);
+  let remaining = candidates.filter((q) => !usedSet.has(q.zh));
+  if (!remaining.length) {
+    // Completed the whole lesson subset -> expand to full bank before repeating!
+    const allRemaining = baseBank.filter((q) => !usedSet.has(q.zh));
+    if (allRemaining.length) {
+      remaining = allRemaining;
+    } else {
+      state.aiUsedQuestions = [];
+      remaining = candidates.slice();
+    }
+  }
+  const chosen = shuffle(remaining)[0];
+  const askedCount = state.aiUsedQuestions.length + 1;
+  return {
+    item: chosen,
+    note: `Câu ${askedCount} • Còn ${remaining.length - 1} câu mới`,
+  };
 }
 
 function describeSpokenAnswer(ans) {
